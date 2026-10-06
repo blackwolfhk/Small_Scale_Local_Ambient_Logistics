@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Log in · Ambient Logistics{% endblock %}
+{% block page %}login{% endblock %}
+{% block body %}
+<!-- Login is one page: the project story on the left, the form and demo accounts on the right. -->
+<main class="login">
+  <section class="hero">
+    <p class="eyebrow">COMP 8500SEF · room temperature</p>
+    <h1>Small Scale Local Ambient Logistics</h1>
+    <p class="lede">One warehouse in Kwai Chung, one 200 kg vehicle, and goods that stay at room temperature.</p>
+    <ol class="steps">
+      <li>Sender places an order after login.</li>
+      <li>Delivery person picks up the goods and follows the nearest stop first.</li>
+      <li>Receiver checks the status and signs the proof of delivery.</li>
+    </ol>
+    <svg class="route-art" viewBox="0 0 320 72" aria-hidden="true">
+      <path d="M16 52 C 70 52, 80 16, 140 16 S 220 52, 304 20" fill="none" stroke="currentColor" stroke-width="2"/>
+      <circle cx="16" cy="52" r="6"/>
+      <circle cx="140" cy="16" r="6"/>
+      <circle cx="214" cy="40" r="6"/>
+      <circle cx="304" cy="20" r="6"/>
+    </svg>
+  </section>
+  <section class="login-panel">
+    <h2>Log in</h2>
+    {% if error %}
+    <p class="banner bad" role="alert">{{ error }}</p>
+    {% endif %}
+    <!-- The form posts to Flask. Demo buttons only fill the fields; they do not submit. -->
+    <form id="login-form" method="post" action="{{ url_for('login_submit') }}" class="stack">
+      <label>Username
+        <input id="username" name="username" autocomplete="username" required>
+      </label>
+      <label>Password
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="primary" type="submit">Log in</button>
+    </form>
+    {% if password_hint %}
+    <p class="hint">Demo password for every account: <strong>{{ password_hint }}</strong></p>
+    {% endif %}
+    {% for group in groups %}
+    <section class="role-group">
+      <h3>{{ group.title }}</h3>
+      <p>{{ group.note }}</p>
+      <div class="people">
+        {% for person in group.people %}
+        <button type="button" class="person" data-username="{{ person.username }}" data-password="{{ password_hint }}">
+          <strong>{{ person.name }}</strong>
+          <span>{{ person.role_label }} · {{ person.username }}</span>
+        </button>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+  </section>
+</main>
+{% endblock %}

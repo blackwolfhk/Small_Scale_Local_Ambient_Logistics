@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Ambient Logistics{% endblock %}
+{% block page %}dashboard{% endblock %}
+{% block body %}
+<a class="skip" href="#panel">Skip to content</a>
+<!-- Shared header. The panel below is filled by app.js according to the role. -->
+<header class="topbar">
+  <a class="brand" href="{{ url_for('dashboard_page') }}">
+    <span class="mark">KC</span>
+    <span>
+      <strong>Ambient Logistics</strong>
+      <small>Kwai Chung warehouse</small>
+    </span>
+  </a>
+  <div class="who">
+    <span>{{ me.name }}</span>
+    <span class="pill">{{ me.role_label }}</span>
+    <form method="post" action="{{ url_for('logout') }}">
+      <button class="ghost" type="submit">Log out</button>
+    </form>
+  </div>
+</header>
+<main id="panel" class="wrap"></main>
+<!-- Boot data is the profile only. Orders are loaded from the API after this. -->
+<script>
+  window.APP = {{ me | tojson }};
+</script>
+<noscript><p class="wrap">This dashboard needs JavaScript to load orders from the server.</p></noscript>
+{% endblock %}

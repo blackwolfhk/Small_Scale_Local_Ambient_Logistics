@@ -1,0 +1,10 @@
+username,password,role,name,phone,email,district,address
+chan.tm,demo123,sender,Chan Tai Man,9123 0001,chan.tm@demo.local,Mong Kok,18 Nathan Road
+cheung.cy,demo123,sender,Cheung Chi Yuen,9123 0003,cheung.cy@demo.local,Shatin,8 Shatin Centre Street
+wong.ml,demo123,receiver,Wong Mei Ling,9123 0002,wong.ml@demo.local,Yuen Long,21 Castle Peak Road
+lam.kh,demo123,receiver,Lam Ka Hei,9123 0004,lam.kh@demo.local,Kwun Tong,100 Kwun Tong Road
+ho.sy,demo123,receiver,Ho Siu Yan,9123 0005,ho.sy@demo.local,Wan Chai,15 Hennessy Road
+tse.wh,demo123,receiver,Tse Wai Hang,9123 0006,tse.wh@demo.local,Kwai Chung,5 Kwai Chung Road
+lee.kf,demo123,delivery,Lee Ka Fai,9123 1001,lee.kf@demo.local,Kwai Chung,Kwai Chung Warehouse
+ng.sy,demo123,delivery,Ng Siu Ying,9123 1002,ng.sy@demo.local,Kwai Chung,Kwai Chung Warehouse
+admin,demo123,admin,Admin Staff,9123 2001,admin@demo.local,Kwai Chung,Kwai Chung Warehouse

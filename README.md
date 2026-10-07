@@ -13,7 +13,11 @@ A sender login and a receiver login use the **same dashboard**. Each can switch 
 
 ## Run it
 
-On this Mac, `pip` is Python 3.12 and `python3` is Homebrew Python 3.14. Install and run inside the project virtual environment so both commands use the same Python.
+The demo needs Python 3.10 or newer. Install and run inside the project virtual environment so every command uses the same Python.
+
+### macOS
+
+On this Mac, `pip` is Python 3.12 and `python3` is Homebrew Python 3.14.
 
 ```bash
 cd Small_Scale_Local_Ambient_Logistics
@@ -24,18 +28,63 @@ python server/seed_data.py --yes
 python server/app.py
 ```
 
-The prompt shows `(.venv)` after `source .venv/bin/activate`. Open http://127.0.0.1:5050
+### Windows
 
-The virtual environment already exists in this folder. To start again later:
+Use PowerShell or Command Prompt. If `python` is not found, install Python from [python.org](https://www.python.org/downloads/) and tick **Add python.exe to PATH** during setup.
 
-```bash
-source .venv/bin/activate
+```powershell
+cd Small_Scale_Local_Ambient_Logistics
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r server/requirements.txt
+python server/seed_data.py --yes
 python server/app.py
 ```
 
-Port 5050 is used because macOS often reserves port 5000. Set `PORT` if you need another one.
+In PowerShell, if activation is blocked by the execution policy, run this once and then activate again:
 
-`python3 server/seed_data.py --yes` rewrites `server/data/*.csv`. Run it again any time you want the sample orders back. It deletes orders created during a demo.
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+```
+
+### Linux (Debian / Ubuntu)
+
+Install Python and the venv module first if they are missing:
+
+```bash
+sudo apt update
+sudo apt install python3 python3-venv python3-pip
+```
+
+Then set up and run:
+
+```bash
+cd Small_Scale_Local_Ambient_Logistics
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r server/requirements.txt
+python server/seed_data.py --yes
+python server/app.py
+```
+
+On other distributions use the matching package manager (`dnf`, `pacman`, …) to install Python 3 and its venv package, then follow the same commands.
+
+### After setup
+
+The prompt shows `(.venv)` once the environment is active. Open http://127.0.0.1:5050
+
+The virtual environment stays in this folder. To start again later, activate it and run the app:
+
+- macOS / Linux: `source .venv/bin/activate`
+- Windows: `.venv\Scripts\activate`
+
+```bash
+python server/app.py
+```
+
+Port 5050 is used because macOS often reserves port 5000. Set `PORT` if you need another one, e.g. `PORT=8000 python server/app.py` on macOS/Linux, or `set PORT=8000` (CMD) / `$env:PORT=8000` (PowerShell) before `python server/app.py` on Windows.
+
+`python server/seed_data.py --yes` rewrites `server/data/*.csv`. Run it again any time you want the sample orders back. It deletes orders created during a demo.
 
 ## Demo accounts
 
@@ -93,6 +142,7 @@ The receiver can sign only at **Out for delivery**. That signature stores their 
 | `server/data/status_log.csv` | Parcel timeline. |
 | `server/data/audit_log.csv` | Staff actions such as login, create, and replan. |
 | `client/templates/` | Login page and dashboard shell. |
+| `client/static/i18n.js` | English, Traditional Chinese, and Simplified Chinese text. The top bar switch stores the choice in the browser. |
 | `client/static/app.js` | Role screens. |
 | `client/static/style.css` | Layout. |
 

@@ -2,21 +2,27 @@
 {% block title %}Dashboard · Ambient Logistics{% endblock %}
 {% block page %}dashboard{% endblock %}
 {% block body %}
-<a class="skip" href="#panel">Skip to content</a>
+<a class="skip" href="#panel" data-i18n="nav.skip">Skip to content</a>
 <!-- Shared header. The panel below is filled by app.js according to the role. -->
 <header class="topbar">
   <a class="brand" href="{{ url_for('dashboard_page') }}">
     <span class="mark">KC</span>
     <span>
       <strong>Ambient Logistics</strong>
-      <small>Kwai Chung warehouse</small>
+      <small data-i18n="brand.subtitle">Kwai Chung warehouse</small>
     </span>
   </a>
   <div class="who">
+    <!-- Language choice is stored in the browser and applies to every page. -->
+    <select class="lang-select" data-i18n-aria-label="lang.label" aria-label="Language">
+      <option value="en">English</option>
+      <option value="zh-Hant">繁體中文</option>
+      <option value="zh-Hans">简体中文</option>
+    </select>
     <span>{{ me.name }}</span>
-    <span class="pill">{{ me.role_label }}</span>
+    <span class="pill" data-role-label="{{ me.role }}">{{ me.role_label }}</span>
     <form method="post" action="{{ url_for('logout') }}">
-      <button class="ghost" type="submit">Log out</button>
+      <button class="ghost" type="submit" data-i18n="nav.logout">Log out</button>
     </form>
   </div>
 </header>
@@ -25,5 +31,5 @@
 <script>
   window.APP = {{ me | tojson }};
 </script>
-<noscript><p class="wrap">This dashboard needs JavaScript to load orders from the server.</p></noscript>
+<noscript><p class="wrap" data-i18n="login.noscript">This dashboard needs JavaScript to load orders from the server.</p></noscript>
 {% endblock %}

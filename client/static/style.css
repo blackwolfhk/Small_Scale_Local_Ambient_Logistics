@@ -98,6 +98,20 @@ a { color: var(--green); }
 
 .who form { margin: 0; }
 
+/* Language switcher in the top bar and on the login page. */
+.lang-select {
+  width: auto;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: white;
+}
+
+.login-lang {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
 .ghost, .primary, .danger {
   border-radius: 999px;
   padding: 8px 14px;

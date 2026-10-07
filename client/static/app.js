@@ -1,5 +1,6 @@
 // Dashboard behaviour for every role. The server still checks each action.
 // Plain browser JavaScript: no build step and no framework.
+// All visible text goes through t() from i18n.js so the page can switch language.
 
 const state = {
   me: null,
@@ -54,7 +55,7 @@ function initDashboard() {
   panel.addEventListener("submit", onSubmit);
   panel.addEventListener("input", onInput);
   panel.addEventListener("change", onChange);
-  panel.innerHTML = "<p class='note'>Loading the dashboard…</p>";
+  panel.innerHTML = `<p class='note'>${escapeHtml(t("loading"))}</p>`;
   loadAll().then(render).catch((error) => {
     panel.textContent = error.message;
   });
@@ -77,10 +78,11 @@ async function api(path, options) {
   }
   if (response.status === 401) {
     window.location.assign("/");
-    throw new Error("Please log in.");
+    throw new Error(t("err.login"));
   }
   if (!response.ok) {
-    throw new Error(data.error || "Request failed.");
+    // Server errors arrive in English and are translated for display only.
+    throw new Error(data.error ? translateServerMessage(data.error) : t("err.failed"));
   }
   return data;
 }
@@ -138,9 +140,9 @@ function render() {
 
 function titleFor(role) {
   // The browser tab names the job, not only the product.
-  if (role === "admin") return "Operations desk · Ambient Logistics";
-  if (role === "delivery") return "Delivery run · Ambient Logistics";
-  return "Send and receive · Ambient Logistics";
+  if (role === "admin") return t("page.title.admin");
+  if (role === "delivery") return t("page.title.courier");
+  return t("page.title.customer");
 }
 
 function renderCustomer() {
@@ -151,14 +153,14 @@ function renderCustomer() {
   const body = state.tab === "receive" ? renderReceive(received) : renderSend(sent);
   return `
     <section class="panel-head">
-      <h1>Send and receive</h1>
+      <h1>${t("customer.heading")}</h1>
       ${ruleNote()}
-      <p class="note">This login can place an order and also sign for goods addressed to you.</p>
+      <p class="note">${t("customer.note")}</p>
     </section>
     ${banner()}${attention()}
     <div class="tabs" role="tablist">
-      <button type="button" data-action="tab" data-tab="send" aria-pressed="${state.tab === "send"}">Send (${sent.length})</button>
-      <button type="button" data-action="tab" data-tab="receive" aria-pressed="${state.tab === "receive"}">Receive (${received.length})</button>
+      <button type="button" data-action="tab" data-tab="send" aria-pressed="${state.tab === "send"}">${t("tab.send")} (${sent.length})</button>
+      <button type="button" data-action="tab" data-tab="receive" aria-pressed="${state.tab === "receive"}">${t("tab.receive")} (${received.length})</button>
     </div>
     ${body}
     ${detailPanel()}
@@ -169,22 +171,22 @@ function renderCustomer() {
 function renderSend(orders) {
   // The quote is filled by the estimate API while the person types a weight.
   // Creating the order is a separate call, so the quote does not reserve the van.
-  const list = customerSort(orders).map(orderCard).join("") || "<p class='note'>You have not placed an order yet.</p>";
+  const list = customerSort(orders).map(orderCard).join("") || `<p class='note'>${t("empty.send")}</p>`;
   return `
     <div class="split">
       <form data-form="create" class="card stack">
-        <h2>Place an order</h2>
-        <label>Goods<input name="item_desc" required maxlength="80" placeholder="Packaged snacks, clothes, books"></label>
-        <label>Weight (kg)<input id="weight" name="weight_kg" type="number" min="0.1" max="${state.meta.vehicle_max_kg}" step="0.1" required></label>
-        <p id="quote" class="note">Enter a weight to see freight and the earliest delivery day.</p>
-        <label>Receiver<select name="receiver_username" required>${peopleOptions()}</select></label>
-        <label>Delivery district<select name="receiver_district">${districtOptions("")}</select></label>
-        <label>Delivery address<input name="receiver_address" maxlength="120" required></label>
-        <label>Pickup district<select name="sender_district">${districtOptions(state.me.district)}</select></label>
-        <label>Pickup address<input name="sender_address" maxlength="120" required value="${escapeHtml(state.me.address)}"></label>
-        <label>Preferred time<select name="preferred_time">${timeOptions()}</select></label>
-        <label>Remarks<textarea name="remarks" maxlength="240"></textarea></label>
-        <button class="primary" type="submit">Place order</button>
+        <h2>${t("send.heading")}</h2>
+        <label>${t("form.goods")}<input name="item_desc" required maxlength="80" placeholder="${t("form.goodsPlaceholder")}"></label>
+        <label>${t("form.weight")}<input id="weight" name="weight_kg" type="number" min="0.1" max="${state.meta.vehicle_max_kg}" step="0.1" required></label>
+        <p id="quote" class="note">${t("form.quotePrompt")}</p>
+        <label>${t("form.receiver")}<select name="receiver_username" required>${peopleOptions()}</select></label>
+        <label>${t("form.deliveryDistrict")}<select name="receiver_district">${districtOptions("")}</select></label>
+        <label>${t("form.deliveryAddress")}<input name="receiver_address" maxlength="120" required></label>
+        <label>${t("form.pickupDistrict")}<select name="sender_district">${districtOptions(state.me.district)}</select></label>
+        <label>${t("form.pickupAddress")}<input name="sender_address" maxlength="120" required value="${escapeHtml(state.me.address)}"></label>
+        <label>${t("form.preferredTime")}<select name="preferred_time">${timeOptions()}</select></label>
+        <label>${t("form.remarks")}<textarea name="remarks" maxlength="240"></textarea></label>
+        <button class="primary" type="submit">${t("form.submit")}</button>
       </form>
       <div class="cards">${list}</div>
     </div>
@@ -194,7 +196,7 @@ function renderSend(orders) {
 function renderReceive(orders) {
   // Incoming parcels only. The sign box appears when the driver has marked arrival.
   const list = customerSort(orders).map((order) => orderCard(order) + signBox(order)).join("");
-  return `<div class="cards">${list || "<p class='note'>No incoming shipments yet.</p>"}</div>`;
+  return `<div class="cards">${list || `<p class='note'>${t("empty.receive")}</p>`}</div>`;
 }
 
 function renderCourier() {
@@ -203,13 +205,13 @@ function renderCourier() {
   const split = courierDates(state.orders);
   return `
     <section class="panel-head">
-      <h1>Delivery run</h1>
+      <h1>${t("courier.heading")}</h1>
       ${ruleNote()}
-      <p class="note">You see only stops assigned to you. Pick up from the sender, then hand the parcel to the receiver for a signature.</p>
+      <p class="note">${t("courier.note")}</p>
     </section>
     ${banner()}
-    ${dateSections("Active days", split.open)}
-    ${dateSections("Finished days", split.done)}
+    ${dateSections(t("courier.activeDays"), split.open)}
+    ${dateSections(t("courier.finishedDays"), split.done)}
     ${detailPanel()}
     ${footer()}
   `;
@@ -221,35 +223,35 @@ function renderAdmin() {
   const rows = visibleAdmin(state.orders).map(adminRow).join("");
   return `
     <section class="panel-head">
-      <h1>Operations desk</h1>
+      <h1>${t("admin.heading")}</h1>
       ${ruleNote()}
     </section>
     ${banner()}
     ${statCards()}
-    <h2>Vehicle load</h2>
+    <h2>${t("admin.vehicleLoad")}</h2>
     <div class="loads">${loadBars(state.summary.loads)}</div>
     <div class="filters">
-      <label>Search<input id="search" value="${escapeHtml(state.query)}" placeholder="Tracking, name, district"></label>
-      <label>Status<select id="status-filter">${statusFilterOptions()}</select></label>
-      <button type="button" data-action="replan">Replan pending orders</button>
+      <label>${t("admin.search")}<input id="search" value="${escapeHtml(state.query)}" placeholder="${t("admin.searchPlaceholder")}"></label>
+      <label>${t("admin.status")}<select id="status-filter">${statusFilterOptions()}</select></label>
+      <button type="button" data-action="replan">${t("admin.replan")}</button>
     </div>
     ${detailPanel()}
     <div class="table-scroll">
       <table>
         <thead>
-          <tr><th>Tracking</th><th>Placed</th><th>Delivery</th><th>Stop</th><th>To</th><th>kg</th><th>Status</th><th>Driver</th><th></th></tr>
+          <tr><th>${t("table.tracking")}</th><th>${t("table.placed")}</th><th>${t("table.delivery")}</th><th>${t("table.stop")}</th><th>${t("table.to")}</th><th>kg</th><th>${t("table.status")}</th><th>${t("table.driver")}</th><th></th></tr>
         </thead>
-        <tbody>${rows || "<tr><td colspan='9'>No orders match.</td></tr>"}</tbody>
+        <tbody>${rows || `<tr><td colspan='9'>${t("admin.noMatch")}</td></tr>`}</tbody>
       </table>
     </div>
-    <h2>People</h2>
+    <h2>${t("admin.people")}</h2>
     <div class="table-scroll">
       <table>
-        <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>District</th><th>Phone</th></tr></thead>
+        <thead><tr><th>${t("table.name")}</th><th>${t("table.username")}</th><th>${t("table.role")}</th><th>${t("table.district")}</th><th>${t("table.phone")}</th></tr></thead>
         <tbody>${state.users.map(userRow).join("")}</tbody>
       </table>
     </div>
-    <h2>Audit</h2>
+    <h2>${t("admin.audit")}</h2>
     <ol class="events">${state.audit.map(auditItem).join("")}</ol>
     ${footer()}
   `;
@@ -261,12 +263,12 @@ function dateSections(title, groups) {
   const body = groups.map((group) => {
     const load = dayLoad(group.orders);
     const over = load > state.meta.vehicle_max_kg;
-    const warning = over ? " This day is above the vehicle limit, so new orders will not join it." : "";
+    const warning = over ? ` ${t("load.overDay")}` : "";
     const cards = group.orders.map(stopCard).join("");
     return `
       <section>
         <h2>${formatDate(group.date)}</h2>
-        <p class="${over ? "failed" : "note"}">${load} / ${state.meta.vehicle_max_kg} kg on ${escapeHtml(state.meta.vehicle_id)}.${warning}</p>
+        <p class="${over ? "failed" : "note"}">${t("load.onVehicle", { load, max: state.meta.vehicle_max_kg, vehicle: state.meta.vehicle_id })}${warning}</p>
         <div class="cards">${cards}</div>
       </section>
     `;
@@ -277,15 +279,15 @@ function dateSections(title, groups) {
 function orderCard(order) {
   // Shared summary for the send list and the receive list.
   const who = order.is_sender
-    ? `To ${escapeHtml(order.receiver_name)}, ${escapeHtml(order.receiver_district)}`
-    : `From ${escapeHtml(order.sender_name)}, ${escapeHtml(order.sender_district)}`;
+    ? t("card.to", { name: escapeHtml(order.receiver_name), district: escapeHtml(districtName(order.receiver_district)) })
+    : t("card.from", { name: escapeHtml(order.sender_name), district: escapeHtml(districtName(order.sender_district)) });
   return `
     <article class="card">
       <div class="card-top"><strong>${escapeHtml(order.tracking_no)}</strong>${badge(order)}</div>
       <p>${escapeHtml(order.item_desc)} · ${kg(order.weight_kg)} · ${hkd(order.freight_hkd)}</p>
       <p>${who}</p>
-      <p class="muted">${escapeHtml(relationText(order))} · Delivery ${formatDate(order.delivery_date)} · stop ${order.route_sequence} · ${escapeHtml(order.courier_name)}</p>
-      <button type="button" data-action="details" data-tracking="${escapeHtml(order.tracking_no)}">Details</button>
+      <p class="muted">${escapeHtml(relationText(order))} · ${t("card.delivery")} ${formatDate(order.delivery_date)} · ${t("card.stop")} ${order.route_sequence} · ${escapeHtml(order.courier_name)}</p>
+      <button type="button" data-action="details" data-tracking="${escapeHtml(order.tracking_no)}">${t("action.details")}</button>
     </article>
   `;
 }
@@ -298,10 +300,10 @@ function stopCard(order) {
       <div class="stack">
         <div class="card-top"><strong>${escapeHtml(order.tracking_no)}</strong>${badge(order)}</div>
         <p>${escapeHtml(order.item_desc)} · ${kg(order.weight_kg)} · ${escapeHtml(kmText(order))}</p>
-        <p>Pickup: ${escapeHtml(order.sender_name)}, ${escapeHtml(order.sender_district)} ${escapeHtml(order.sender_address)} ${phoneLink(order.sender_phone)}</p>
-        <p>Drop-off: ${escapeHtml(order.receiver_name)}, ${escapeHtml(order.receiver_district)} ${escapeHtml(order.receiver_address)} ${phoneLink(order.receiver_phone)}</p>
+        <p>${t("card.pickup")} ${escapeHtml(order.sender_name)}, ${escapeHtml(districtName(order.sender_district))} ${escapeHtml(order.sender_address)} ${phoneLink(order.sender_phone)}</p>
+        <p>${t("card.dropoff")} ${escapeHtml(order.receiver_name)}, ${escapeHtml(districtName(order.receiver_district))} ${escapeHtml(order.receiver_address)} ${phoneLink(order.receiver_phone)}</p>
         ${courierActions(order)}
-        <button type="button" data-action="details" data-tracking="${escapeHtml(order.tracking_no)}">Details</button>
+        <button type="button" data-action="details" data-tracking="${escapeHtml(order.tracking_no)}">${t("action.details")}</button>
       </div>
     </article>
   `;
@@ -311,21 +313,22 @@ function courierActions(order) {
   // Buttons follow the status order. The receiver signs on their own login.
   const id = escapeHtml(order.tracking_no);
   let main = "";
-  if (order.status === "pending_pickup") main = `<button class="primary" type="button" data-action="pickup" data-tracking="${id}">Confirm pickup</button>`;
-  else if (order.status === "picked_up") main = `<button class="primary" type="button" data-action="transit" data-tracking="${id}">Mark in transit</button>`;
-  else if (order.status === "in_transit") main = `<button class="primary" type="button" data-action="arrive" data-tracking="${id}">Arrive for signature</button>`;
-  else if (order.status === "out_for_delivery") main = `<p class="wait">Waiting for ${escapeHtml(order.receiver_name)} to sign.</p>`;
-  else if (order.status === "delivered") main = `<p class="signed">Signed by ${escapeHtml(order.pod_signed_by)} · ${escapeHtml(formatWhen(order.pod_signed_at))}</p>`;
-  else if (order.status === "delivery_failed") main = `<p class="failed">Failed: ${escapeHtml(order.fail_reason)}</p>`;
+  if (order.status === "pending_pickup") main = `<button class="primary" type="button" data-action="pickup" data-tracking="${id}">${t("action.pickup")}</button>`;
+  else if (order.status === "picked_up") main = `<button class="primary" type="button" data-action="transit" data-tracking="${id}">${t("action.transit")}</button>`;
+  else if (order.status === "in_transit") main = `<button class="primary" type="button" data-action="arrive" data-tracking="${id}">${t("action.arrive")}</button>`;
+  else if (order.status === "out_for_delivery") main = `<p class="wait">${t("courier.waitingFor", { name: escapeHtml(order.receiver_name) })}</p>`;
+  else if (order.status === "delivered") main = `<p class="signed">${t("courier.signedBy", { name: escapeHtml(order.pod_signed_by), when: escapeHtml(formatWhen(order.pod_signed_at)) })}</p>`;
+  else if (order.status === "delivery_failed") main = `<p class="failed">${t("courier.failed", { reason: escapeHtml(failReasonText(order.fail_reason)) })}</p>`;
   const fail = ["pending_pickup", "picked_up", "in_transit", "out_for_delivery"].includes(order.status) ? failBox(order) : "";
   return main + fail;
 }
 
 function failBox(order) {
   // The reason list comes from the server so the form cannot invent a new one.
+  // Values stay English for the API; only the visible text is translated.
   const id = escapeHtml(order.tracking_no);
-  const options = state.meta.fail_reasons.map((reason) => `<option value="${escapeHtml(reason)}">${escapeHtml(reason)}</option>`).join("");
-  return `<div class="fail-row"><select data-reason-for="${id}" aria-label="Failure reason for ${id}">${options}</select><button class="danger" type="button" data-action="fail" data-tracking="${id}">Report failure</button></div>`;
+  const options = state.meta.fail_reasons.map((reason) => `<option value="${escapeHtml(reason)}">${escapeHtml(failReasonText(reason))}</option>`).join("");
+  return `<div class="fail-row"><select data-reason-for="${id}" aria-label="${escapeHtml(t("action.failReasonFor", { id }))}">${options}</select><button class="danger" type="button" data-action="fail" data-tracking="${id}">${t("action.fail")}</button></div>`;
 }
 
 function signBox(order) {
@@ -335,9 +338,9 @@ function signBox(order) {
   const id = escapeHtml(order.tracking_no);
   return `
     <form data-form="sign" data-tracking="${id}" class="card stack">
-      <h2>Sign ${id}</h2>
-      <label>Type your name to sign<input name="signer_name" required maxlength="80" value="${escapeHtml(state.me.name)}"></label>
-      <button class="primary" type="submit">Sign proof of delivery</button>
+      <h2>${t("sign.heading", { id })}</h2>
+      <label>${t("sign.label")}<input name="signer_name" required maxlength="80" value="${escapeHtml(state.me.name)}"></label>
+      <button class="primary" type="submit">${t("sign.submit")}</button>
     </form>
   `;
 }
@@ -347,16 +350,16 @@ function detailPanel() {
   if (!state.selected) return "";
   const order = state.selected.order;
   const events = state.selected.events.map((event) => {
-    return `<li><span>${escapeHtml(formatWhen(event.created_at))}</span> <strong>${escapeHtml(statusName(event.status))}</strong> ${escapeHtml(event.note)} <em>${escapeHtml(event.actor)}</em></li>`;
+    return `<li><span>${escapeHtml(formatWhen(event.created_at))}</span> <strong>${escapeHtml(statusLabel(event.status))}</strong> ${escapeHtml(event.note)} <em>${escapeHtml(event.actor)}</em></li>`;
   }).join("");
   const editor = state.me.role === "admin" ? adminForm(order) : "";
   return `
     <section class="detail">
-      <div class="card-top"><h2>${escapeHtml(order.tracking_no)} · ${escapeHtml(order.order_id)}</h2><button type="button" data-action="close-detail">Close</button></div>
+      <div class="card-top"><h2>${escapeHtml(order.tracking_no)} · ${escapeHtml(order.order_id)}</h2><button type="button" data-action="close-detail">${t("action.close")}</button></div>
       ${badge(order)}
       ${orderFacts(order)}
-      <h3>History</h3>
-      <ol class="events">${events || "<li>No history yet.</li>"}</ol>
+      <h3>${t("detail.history")}</h3>
+      <ol class="events">${events || `<li>${t("detail.noHistory")}</li>`}</ol>
       ${editor}
     </section>
   `;
@@ -364,20 +367,20 @@ function detailPanel() {
 
 function orderFacts(order) {
   // The fields a person needs to recognise the parcel without opening the CSV.
-  const pod = order.pod_signed_by ? `${escapeHtml(order.pod_signed_by)} · ${escapeHtml(formatWhen(order.pod_signed_at))}` : "Not signed";
+  const pod = order.pod_signed_by ? `${escapeHtml(order.pod_signed_by)} · ${escapeHtml(formatWhen(order.pod_signed_at))}` : t("facts.notSigned");
   return `
     <dl class="facts">
-      <div><dt>Goods</dt><dd>${escapeHtml(order.item_desc)}</dd></div>
-      <div><dt>Weight</dt><dd>${kg(order.weight_kg)}</dd></div>
-      <div><dt>Freight</dt><dd>${hkd(order.freight_hkd)} · ${escapeHtml(order.payment)}</dd></div>
-      <div><dt>From</dt><dd>${escapeHtml(order.sender_name)}, ${escapeHtml(order.sender_address)}, ${escapeHtml(order.sender_district)}</dd></div>
-      <div><dt>To</dt><dd>${escapeHtml(order.receiver_name)}, ${escapeHtml(order.receiver_address)}, ${escapeHtml(order.receiver_district)}</dd></div>
-      <div><dt>Delivery</dt><dd>${formatDate(order.delivery_date)} · stop ${order.route_sequence}</dd></div>
-      <div><dt>Driver</dt><dd>${escapeHtml(order.courier_name)}</dd></div>
-      <div><dt>Preferred time</dt><dd>${escapeHtml(order.preferred_time)}</dd></div>
-      <div><dt>Proof of delivery</dt><dd>${pod}</dd></div>
-      <div><dt>Remarks</dt><dd>${escapeHtml(order.remarks || "—")}</dd></div>
-      <div><dt>Failure</dt><dd>${escapeHtml(order.fail_reason || "—")}</dd></div>
+      <div><dt>${t("facts.goods")}</dt><dd>${escapeHtml(order.item_desc)}</dd></div>
+      <div><dt>${t("facts.weight")}</dt><dd>${kg(order.weight_kg)}</dd></div>
+      <div><dt>${t("facts.freight")}</dt><dd>${hkd(order.freight_hkd)} · ${escapeHtml(paymentText(order.payment))}</dd></div>
+      <div><dt>${t("facts.from")}</dt><dd>${escapeHtml(order.sender_name)}, ${escapeHtml(order.sender_address)}, ${escapeHtml(districtName(order.sender_district))}</dd></div>
+      <div><dt>${t("facts.to")}</dt><dd>${escapeHtml(order.receiver_name)}, ${escapeHtml(order.receiver_address)}, ${escapeHtml(districtName(order.receiver_district))}</dd></div>
+      <div><dt>${t("facts.delivery")}</dt><dd>${formatDate(order.delivery_date)} · ${t("facts.stop")} ${order.route_sequence}</dd></div>
+      <div><dt>${t("facts.driver")}</dt><dd>${escapeHtml(order.courier_name)}</dd></div>
+      <div><dt>${t("facts.preferredTime")}</dt><dd>${escapeHtml(preferredTimeText(order.preferred_time))}</dd></div>
+      <div><dt>${t("facts.pod")}</dt><dd>${pod}</dd></div>
+      <div><dt>${t("facts.remarks")}</dt><dd>${escapeHtml(order.remarks || "—")}</dd></div>
+      <div><dt>${t("facts.failure")}</dt><dd>${escapeHtml(order.fail_reason ? failReasonText(order.fail_reason) : "—")}</dd></div>
     </dl>
   `;
 }
@@ -387,16 +390,16 @@ function adminForm(order) {
   const id = escapeHtml(order.tracking_no);
   return `
     <form data-form="admin" data-tracking="${id}" class="stack">
-      <h3>Edit</h3>
-      <p class="note">A signature is still taken on the receiver's login. This form can correct the record around that.</p>
-      <label>Status<select name="status">${selectOptions(state.meta.statuses, "status", "label", order.status)}</select></label>
-      <label>Failure reason<select name="fail_reason">${reasonOptions(order.fail_reason)}</select></label>
-      <label>Driver<select name="courier_username">${courierOptions(order.courier_username)}</select></label>
-      <label>Weight (kg)<input name="weight_kg" type="number" min="0.1" max="${state.meta.vehicle_max_kg}" step="0.1" required value="${escapeHtml(order.weight_kg)}"></label>
-      <label>Delivery district<select name="receiver_district">${districtOptions(order.receiver_district)}</select></label>
-      <label>Delivery address<input name="receiver_address" maxlength="120" required value="${escapeHtml(order.receiver_address)}"></label>
-      <label>Remarks<textarea name="remarks" maxlength="240">${escapeHtml(order.remarks)}</textarea></label>
-      <button class="primary" type="submit">Save changes</button>
+      <h3>${t("detail.edit")}</h3>
+      <p class="note">${t("detail.editNote")}</p>
+      <label>${t("admin.status")}<select name="status">${statusOptions(order.status)}</select></label>
+      <label>${t("facts.failure")}<select name="fail_reason">${reasonOptions(order.fail_reason)}</select></label>
+      <label>${t("table.driver")}<select name="courier_username">${courierOptions(order.courier_username)}</select></label>
+      <label>${t("form.weight")}<input name="weight_kg" type="number" min="0.1" max="${state.meta.vehicle_max_kg}" step="0.1" required value="${escapeHtml(order.weight_kg)}"></label>
+      <label>${t("form.deliveryDistrict")}<select name="receiver_district">${districtOptions(order.receiver_district)}</select></label>
+      <label>${t("form.deliveryAddress")}<input name="receiver_address" maxlength="120" required value="${escapeHtml(order.receiver_address)}"></label>
+      <label>${t("form.remarks")}<textarea name="remarks" maxlength="240">${escapeHtml(order.remarks)}</textarea></label>
+      <button class="primary" type="submit">${t("detail.save")}</button>
     </form>
   `;
 }
@@ -409,40 +412,41 @@ function adminRow(order) {
       <td>${formatDate(order.placement_date)}</td>
       <td>${formatDate(order.delivery_date)}</td>
       <td>${order.route_sequence}</td>
-      <td>${escapeHtml(order.receiver_name)}, ${escapeHtml(order.receiver_district)}</td>
+      <td>${escapeHtml(order.receiver_name)}, ${escapeHtml(districtName(order.receiver_district))}</td>
       <td>${kg(order.weight_kg)}</td>
       <td>${badge(order)}</td>
       <td>${escapeHtml(order.courier_name)}</td>
-      <td><button type="button" data-action="details" data-tracking="${escapeHtml(order.tracking_no)}">Details</button></td>
+      <td><button type="button" data-action="details" data-tracking="${escapeHtml(order.tracking_no)}">${t("action.details")}</button></td>
     </tr>
   `;
 }
 
 function userRow(person) {
   // Passwords are not in this payload.
-  return `<tr><td>${escapeHtml(person.name)}</td><td>${escapeHtml(person.username)}</td><td>${escapeHtml(person.role_label)}</td><td>${escapeHtml(person.district)}</td><td>${escapeHtml(person.phone)}</td></tr>`;
+  return `<tr><td>${escapeHtml(person.name)}</td><td>${escapeHtml(person.username)}</td><td>${escapeHtml(t(`role.${person.role}`))}</td><td>${escapeHtml(districtName(person.district))}</td><td>${escapeHtml(person.phone)}</td></tr>`;
 }
 
 function auditItem(row) {
   // Newest staff action, already ordered by the server.
+  // Audit text is a historical record, so it stays in the language it was written in.
   return `<li><span>${escapeHtml(formatWhen(row.created_at))}</span> <strong>${escapeHtml(row.actor)}</strong> ${escapeHtml(row.action)} — ${escapeHtml(row.detail)}</li>`;
 }
 
 function statCards() {
   // One tile per status, plus the total, from the summary API.
-  const tiles = state.summary.status_counts.map((item) => `<article class="stat"><span>${escapeHtml(item.label)}</span><strong>${item.count}</strong></article>`).join("");
-  return `<div class="stats"><article class="stat"><span>Orders</span><strong>${state.summary.order_count}</strong></article>${tiles}</div>`;
+  const tiles = state.summary.status_counts.map((item) => `<article class="stat"><span>${escapeHtml(statusLabel(item.status))}</span><strong>${item.count}</strong></article>`).join("");
+  return `<div class="stats"><article class="stat"><span>${t("stats.orders")}</span><strong>${state.summary.order_count}</strong></article>${tiles}</div>`;
 }
 
 function loadBars(loads) {
   // The bar stops at 100 percent. The text still shows kilograms over the limit.
-  if (!loads.length) return "<p class='note'>No delivery days yet.</p>";
+  if (!loads.length) return `<p class='note'>${t("load.empty")}</p>`;
   return loads.map((load) => {
     const width = Math.min(100, (load.weight_kg / load.vehicle_max_kg) * 100);
-    const warning = load.over_capacity ? " Over the vehicle limit." : "";
+    const warning = load.over_capacity ? ` ${t("load.overShort")}` : "";
     return `
       <div class="load">
-        <div class="load-label"><span>${formatDate(load.delivery_date)}</span><span>${load.weight_kg} / ${load.vehicle_max_kg} kg · ${load.order_count} orders.${warning}</span></div>
+        <div class="load-label"><span>${formatDate(load.delivery_date)}</span><span>${load.weight_kg} / ${load.vehicle_max_kg} kg · ${t("load.orders", { count: load.order_count })}.${warning}</span></div>
         <div class="bar ${load.over_capacity ? "over" : ""}"><span style="width:${width}%"></span></div>
       </div>
     `;
@@ -462,55 +466,56 @@ function attention() {
   const waiting = state.orders.filter((order) => order.is_receiver && order.status === "out_for_delivery");
   if (!waiting.length) return "";
   const names = waiting.map((order) => escapeHtml(order.tracking_no)).join(", ");
-  return `<p class="banner good">Waiting for your signature: ${names}. Open Receive to sign.</p>`;
+  return `<p class="banner good">${t("attention", { names })}</p>`;
 }
 
 function ruleNote() {
   // The numbers come from the server so the page cannot drift from the planner.
   const meta = state.meta;
-  return `<p class="note">Room temperature only. ${escapeHtml(meta.warehouse)} and ${escapeHtml(meta.vehicle_id)} (${meta.vehicle_max_kg} kg). A new order is planned ${meta.lag_days} days later, then stops are ordered nearest to Kwai Chung first.</p>`;
+  return `<p class="note">${t("ruleNote", { warehouse: escapeHtml(warehouseName(meta.warehouse)), vehicle: escapeHtml(meta.vehicle_id), kg: meta.vehicle_max_kg, days: meta.lag_days })}</p>`;
 }
 
 function footer() {
   // Reminds the viewer this is a coursework demo, not a live carrier.
-  return `<p class="foot">COMP 8500SEF demo · CSV database · not for production</p>`;
+  return `<p class="foot">${t("footer")}</p>`;
 }
 
 function relationText(order) {
   // A login can be the sender on one parcel and the receiver on another.
-  if (order.is_sender && order.is_receiver) return "You send and receive this";
-  if (order.is_sender) return "You are the sender";
-  if (order.is_receiver) return "You are the receiver";
+  if (order.is_sender && order.is_receiver) return t("relation.both");
+  if (order.is_sender) return t("relation.sender");
+  if (order.is_receiver) return t("relation.receiver");
   return "";
 }
 
 function badge(order) {
   // The status name is text, not colour alone.
-  return `<span class="badge st-${escapeHtml(order.status)}">${escapeHtml(order.status_label)}</span>`;
+  return `<span class="badge st-${escapeHtml(order.status)}">${escapeHtml(statusLabel(order.status))}</span>`;
 }
 
 function peopleOptions() {
   // Receivers are other customer accounts. The current login is already excluded.
-  const rows = state.directory.map((person) => `<option value="${escapeHtml(person.username)}">${escapeHtml(person.name)} · ${escapeHtml(person.district)}</option>`);
-  return `<option value="">Choose a receiver</option>${rows.join("")}`;
+  const rows = state.directory.map((person) => `<option value="${escapeHtml(person.username)}">${escapeHtml(person.name)} · ${escapeHtml(districtName(person.district))}</option>`);
+  return `<option value="">${t("form.receiverPlaceholder")}</option>${rows.join("")}`;
 }
 
 function districtOptions(selected) {
   // Nearest districts are listed first, matching the route rule.
   // A blank choice stays until a receiver or a saved district is known.
+  // Values stay English for the API; only the visible text is translated.
   const blank = selected ? "" : " selected";
   const rows = state.meta.districts.map((row) => {
     const chosen = row.district === selected ? " selected" : "";
-    return `<option value="${escapeHtml(row.district)}"${chosen}>${escapeHtml(row.district)} · ${escapeHtml(row.region)}</option>`;
+    return `<option value="${escapeHtml(row.district)}"${chosen}>${escapeHtml(districtName(row.district))} · ${escapeHtml(regionName(row.region))}</option>`;
   }).join("");
-  return `<option value=""${blank}>Choose a district</option>${rows}`;
+  return `<option value=""${blank}>${t("form.chooseDistrict")}</option>${rows}`;
 }
 
 function timeOptions() {
   // Afternoon matches the server default when a form omits the field.
   return state.meta.preferred_times.map((time) => {
     const chosen = time.startsWith("Afternoon") ? " selected" : "";
-    return `<option${chosen}>${escapeHtml(time)}</option>`;
+    return `<option value="${escapeHtml(time)}"${chosen}>${escapeHtml(preferredTimeText(time))}</option>`;
   }).join("");
 }
 
@@ -518,16 +523,16 @@ function statusFilterOptions() {
   // Blank means every status stays in the admin table.
   const rest = state.meta.statuses.map((item) => {
     const chosen = state.filterStatus === item.status ? " selected" : "";
-    return `<option value="${escapeHtml(item.status)}"${chosen}>${escapeHtml(item.label)}</option>`;
+    return `<option value="${escapeHtml(item.status)}"${chosen}>${escapeHtml(statusLabel(item.status))}</option>`;
   }).join("");
-  return `<option value="">All statuses</option>${rest}`;
+  return `<option value="">${t("admin.allStatuses")}</option>${rest}`;
 }
 
-function selectOptions(items, valueKey, labelKey, selected) {
-  // Generic select used by the admin status list.
-  return items.map((item) => {
-    const chosen = item[valueKey] === selected ? " selected" : "";
-    return `<option value="${escapeHtml(item[valueKey])}"${chosen}>${escapeHtml(item[labelKey])}</option>`;
+function statusOptions(selected) {
+  // Admin status list in the edit form. Values stay as the server codes.
+  return state.meta.statuses.map((item) => {
+    const chosen = item.status === selected ? " selected" : "";
+    return `<option value="${escapeHtml(item.status)}"${chosen}>${escapeHtml(statusLabel(item.status))}</option>`;
   }).join("");
 }
 
@@ -544,9 +549,9 @@ function reasonOptions(selected) {
   // Blank is allowed until the status is actually failed.
   const rows = state.meta.fail_reasons.map((reason) => {
     const chosen = reason === selected ? " selected" : "";
-    return `<option value="${escapeHtml(reason)}"${chosen}>${escapeHtml(reason)}</option>`;
+    return `<option value="${escapeHtml(reason)}"${chosen}>${escapeHtml(failReasonText(reason))}</option>`;
   });
-  return `<option value="">No failure</option>${rows.join("")}`;
+  return `<option value="">${t("detail.noFailure")}</option>${rows.join("")}`;
 }
 
 function customerSort(list) {
@@ -601,6 +606,7 @@ function dayLoad(list) {
 function visibleAdmin(orders) {
   // Search and the status menu filter the table in the browser.
   // The server has already returned every order to admin.
+  // Translated district and status names are searchable alongside the English.
   const query = state.query.trim().toLowerCase();
   return orders.filter((order) => {
     if (state.filterStatus && order.status !== state.filterStatus) return false;
@@ -608,26 +614,22 @@ function visibleAdmin(orders) {
     const haystack = [
       order.tracking_no, order.order_id, order.sender_name, order.receiver_name,
       order.receiver_district, order.sender_district, order.item_desc, order.courier_name,
+      districtName(order.receiver_district), districtName(order.sender_district), statusLabel(order.status),
     ].join(" ").toLowerCase();
     return haystack.includes(query);
   });
 }
 
-function statusName(code) {
-  // Timeline rows store the status code. The label comes from meta.
-  const found = (state.meta.statuses || []).find((item) => item.status === code);
-  return found ? found.label : code;
-}
-
 function formatDate(value) {
-  // Proposal-style dates such as 2 Jan 2027.
+  // Proposal-style dates such as 2 Jan 2027, or 2027年1月2日 in Chinese.
   // Only the first ten characters are read, so no timezone conversion is applied.
   if (!value) return "—";
   const [year, month, day] = String(value).slice(0, 10).split("-");
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const index = Number(month) - 1;
   if (!year || !months[index]) return String(value);
-  return `${Number(day)} ${months[index]} ${year}`;
+  if (getLang() === "en") return `${Number(day)} ${months[index]} ${year}`;
+  return t("date.format", { year, month: Number(month), day: Number(day) });
 }
 
 function formatWhen(value) {
@@ -653,7 +655,7 @@ function hkd(value) {
 function kmText(order) {
   // Distance is the teaching figure used to order the stops.
   if (order.km_from_warehouse == null || order.km_from_warehouse === "") return "";
-  return `${order.km_from_warehouse} km from the warehouse`;
+  return t("km.fromWarehouse", { km: order.km_from_warehouse });
 }
 
 function phoneLink(phone) {
@@ -699,13 +701,14 @@ function scheduleQuote() {
 }
 
 async function updateQuote() {
-  // The sentence is written by the server, including capacity and distance.
+  // The numbers come from the estimate API; the sentence is built here
+  // so it follows the chosen language.
   const weight = document.querySelector("#weight");
   const district = document.querySelector("[name=receiver_district]");
   const quote = document.querySelector("#quote");
   if (!quote) return;
   if (!weight || !weight.value) {
-    quote.textContent = "Enter a weight to see freight and the earliest delivery day.";
+    quote.textContent = t("form.quotePrompt");
     return;
   }
   try {
@@ -716,7 +719,11 @@ async function updateQuote() {
         receiver_district: district ? district.value : "",
       }),
     });
-    quote.textContent = data.message;
+    let text = t("quote.line", { fee: hkd(data.freight_hkd), kg: kg(weight.value), date: formatDate(data.delivery_date) });
+    if (district && district.value && data.km_from_warehouse != null) {
+      text += ` ${t("quote.distance", { district: districtName(district.value), km: data.km_from_warehouse })}`;
+    }
+    quote.textContent = text;
   } catch (error) {
     quote.textContent = error.message;
   }
@@ -769,12 +776,12 @@ async function onPanelClick(event) {
     });
     return;
   }
-  const stage = { pickup: "Pickup confirmed.", transit: "Marked in transit.", arrive: "Arrival recorded. The receiver can sign now." };
+  const stage = { pickup: "msg.pickup", transit: "msg.transit", arrive: "msg.arrive" };
   if (stage[action]) {
     const tracking = button.dataset.tracking;
     await run(async () => {
       await api(`/api/orders/${encodeURIComponent(tracking)}/${action}`, { method: "POST" });
-      state.message = stage[action];
+      state.message = t(stage[action]);
       state.error = "";
       await refresh(tracking);
     });
@@ -788,17 +795,17 @@ async function onPanelClick(event) {
         method: "POST",
         body: JSON.stringify({ reason: select ? select.value : "" }),
       });
-      state.message = "Failure recorded.";
+      state.message = t("msg.fail");
       state.error = "";
       await refresh(tracking);
     });
     return;
   }
   if (action === "replan") {
-    if (!window.confirm("Replan every pending pickup with the 200 kg rule? Parcels already picked up stay on their day.")) return;
+    if (!window.confirm(t("confirm.replan"))) return;
     await run(async () => {
       const result = await api("/api/replan", { method: "POST" });
-      state.message = `Replanned ${result.updated} pending orders.`;
+      state.message = t("msg.replanned", { count: result.updated });
       state.error = "";
       state.selected = null;
       await refresh();
@@ -815,7 +822,7 @@ function onSubmit(event) {
   if (kind === "create") {
     run(async () => {
       const created = await api("/api/orders", { method: "POST", body: JSON.stringify(formValues(form)) });
-      state.message = `Placed ${created.order.tracking_no}. Delivery ${formatDate(created.order.delivery_date)}, stop ${created.order.route_sequence}.`;
+      state.message = t("msg.placed", { tracking: created.order.tracking_no, date: formatDate(created.order.delivery_date), stop: created.order.route_sequence });
       state.error = "";
       state.tab = "send";
       await refresh(created.order.tracking_no);
@@ -829,7 +836,7 @@ function onSubmit(event) {
         method: "POST",
         body: JSON.stringify(formValues(form)),
       });
-      state.message = "Proof of delivery saved.";
+      state.message = t("msg.podSaved");
       state.error = "";
       state.tab = "receive";
       await refresh(tracking);
@@ -843,7 +850,7 @@ function onSubmit(event) {
         method: "POST",
         body: JSON.stringify(formValues(form)),
       });
-      state.message = `Saved ${tracking}.`;
+      state.message = t("msg.saved", { tracking });
       state.error = "";
       await refresh(tracking);
     });
@@ -876,5 +883,12 @@ function onChange(event) {
     rerenderKeepingFocus();
   }
 }
+
+// Switching language redraws the open dashboard without losing the tab or detail.
+document.addEventListener("langchange", () => {
+  if (document.body.dataset.page === "dashboard" && state.me) {
+    render();
+  }
+});
 
 document.addEventListener("DOMContentLoaded", boot);

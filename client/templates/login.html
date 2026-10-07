@@ -5,13 +5,13 @@
 <!-- Login is one page: the project story on the left, the form and demo accounts on the right. -->
 <main class="login">
   <section class="hero">
-    <p class="eyebrow">COMP 8500SEF · room temperature</p>
+    <p class="eyebrow" data-i18n="login.eyebrow">COMP 8500SEF · room temperature</p>
     <h1>Small Scale Local Ambient Logistics</h1>
-    <p class="lede">One warehouse in Kwai Chung, one 200 kg vehicle, and goods that stay at room temperature.</p>
+    <p class="lede" data-i18n="login.lede">One warehouse in Kwai Chung, one 200 kg vehicle, and goods that stay at room temperature.</p>
     <ol class="steps">
-      <li>Sender places an order after login.</li>
-      <li>Delivery person picks up the goods and follows the nearest stop first.</li>
-      <li>Receiver checks the status and signs the proof of delivery.</li>
+      <li data-i18n="login.step1">Sender places an order after login.</li>
+      <li data-i18n="login.step2">Delivery person picks up the goods and follows the nearest stop first.</li>
+      <li data-i18n="login.step3">Receiver checks the status and signs the proof of delivery.</li>
     </ol>
     <svg class="route-art" viewBox="0 0 320 72" aria-hidden="true">
       <path d="M16 52 C 70 52, 80 16, 140 16 S 220 52, 304 20" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -22,32 +22,40 @@
     </svg>
   </section>
   <section class="login-panel">
-    <h2>Log in</h2>
+    <!-- The same language select as the dashboard top bar. -->
+    <div class="login-lang">
+      <select class="lang-select" data-i18n-aria-label="lang.label" aria-label="Language">
+        <option value="en">English</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="zh-Hans">简体中文</option>
+      </select>
+    </div>
+    <h2 data-i18n="login.heading">Log in</h2>
     {% if error %}
-    <p class="banner bad" role="alert">{{ error }}</p>
+    <p class="banner bad" role="alert" data-server-error>{{ error }}</p>
     {% endif %}
     <!-- The form posts to Flask. Demo buttons only fill the fields; they do not submit. -->
     <form id="login-form" method="post" action="{{ url_for('login_submit') }}" class="stack">
-      <label>Username
+      <label><span data-i18n="login.username">Username</span>
         <input id="username" name="username" autocomplete="username" required>
       </label>
-      <label>Password
+      <label><span data-i18n="login.password">Password</span>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
       </label>
-      <button class="primary" type="submit">Log in</button>
+      <button class="primary" type="submit" data-i18n="login.submit">Log in</button>
     </form>
     {% if password_hint %}
-    <p class="hint">Demo password for every account: <strong>{{ password_hint }}</strong></p>
+    <p class="hint"><span data-i18n="login.hint">Demo password for every account:</span> <strong>{{ password_hint }}</strong></p>
     {% endif %}
     {% for group in groups %}
     <section class="role-group">
-      <h3>{{ group.title }}</h3>
-      <p>{{ group.note }}</p>
+      <h3 data-role-title="{{ group.role }}">{{ group.title }}</h3>
+      <p data-role-note="{{ group.role }}">{{ group.note }}</p>
       <div class="people">
         {% for person in group.people %}
         <button type="button" class="person" data-username="{{ person.username }}" data-password="{{ password_hint }}">
           <strong>{{ person.name }}</strong>
-          <span>{{ person.role_label }} · {{ person.username }}</span>
+          <span><span data-role-label="{{ person.role }}">{{ person.role_label }}</span> · {{ person.username }}</span>
         </button>
         {% endfor %}
       </div>

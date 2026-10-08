@@ -1,21 +1,21 @@
-district,region,km_from_warehouse
-Kwai Chung,New Territories,0
-Tsuen Wan,New Territories,4
-Tsing Yi,New Territories,5
-Sham Shui Po,Kowloon,8
-Mong Kok,Kowloon,9
-Yau Ma Tei,Kowloon,10
-Shatin,New Territories,11
-Kowloon City,Kowloon,11
-Wong Tai Sin,Kowloon,12
-Tsim Sha Tsui,Kowloon,13
-Kwun Tong,Kowloon,14
-Ma On Shan,New Territories,14
-Tai Po,New Territories,16
-Wan Chai,Hong Kong Island,16
-Causeway Bay,Hong Kong Island,17
-Tuen Mun,New Territories,18
-Central,Hong Kong Island,18
-North Point,Hong Kong Island,19
-Yuen Long,New Territories,22
-Fanling,New Territories,24
+district,region,km_from_warehouse,latitude,longitude
+Kwai Chung,New Territories,0,22.3633,114.1310
+Tsuen Wan,New Territories,4,22.3707,114.1145
+Tsing Yi,New Territories,5,22.3456,114.1072
+Sham Shui Po,Kowloon,8,22.3308,114.1622
+Mong Kok,Kowloon,9,22.3193,114.1694
+Yau Ma Tei,Kowloon,10,22.3116,114.1705
+Shatin,New Territories,11,22.3816,114.1888
+Kowloon City,Kowloon,11,22.3282,114.1919
+Wong Tai Sin,Kowloon,12,22.3417,114.1936
+Tsim Sha Tsui,Kowloon,13,22.2975,114.1722
+Kwun Tong,Kowloon,14,22.3132,114.2258
+Ma On Shan,New Territories,14,22.4245,114.2320
+Tai Po,New Territories,16,22.4506,114.1688
+Wan Chai,Hong Kong Island,16,22.2770,114.1728
+Causeway Bay,Hong Kong Island,17,22.2803,114.1848
+Tuen Mun,New Territories,18,22.3910,113.9774
+Central,Hong Kong Island,18,22.2818,114.1582
+North Point,Hong Kong Island,19,22.2914,114.2002
+Yuen Long,New Territories,22,22.4446,114.0222
+Fanling,New Territories,24,22.4922,114.1388

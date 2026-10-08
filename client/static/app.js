@@ -130,12 +130,15 @@ async function run(work) {
 
 function render() {
   // Pick the screen from the role. Sender and receiver share one screen.
+  // Maps are torn down first so a redraw does not leave a leaflet instance behind.
+  destroyMaps();
   const panel = document.querySelector("#panel");
   if (!panel) return;
   if (state.me.role === "admin") panel.innerHTML = renderAdmin();
   else if (state.me.role === "delivery") panel.innerHTML = renderCourier();
   else panel.innerHTML = renderCustomer();
   document.title = titleFor(state.me.role);
+  mountMaps();
 }
 
 function titleFor(role) {
@@ -269,6 +272,7 @@ function dateSections(title, groups) {
       <section>
         <h2>${formatDate(group.date)}</h2>
         <p class="${over ? "failed" : "note"}">${t("load.onVehicle", { load, max: state.meta.vehicle_max_kg, vehicle: state.meta.vehicle_id })}${warning}</p>
+        ${dayMapBlock(group.date)}
         <div class="cards">${cards}</div>
       </section>
     `;
@@ -357,6 +361,7 @@ function detailPanel() {
     <section class="detail">
       <div class="card-top"><h2>${escapeHtml(order.tracking_no)} · ${escapeHtml(order.order_id)}</h2><button type="button" data-action="close-detail">${t("action.close")}</button></div>
       ${badge(order)}
+      ${trackMapBlock(order)}
       ${orderFacts(order)}
       <h3>${t("detail.history")}</h3>
       <ol class="events">${events || `<li>${t("detail.noHistory")}</li>`}</ol>
@@ -773,6 +778,8 @@ async function onPanelClick(event) {
       state.selected = await api(`/api/orders/${encodeURIComponent(tracking)}`);
       state.error = "";
       render();
+      const detail = document.querySelector(".detail");
+      if (detail) detail.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return;
   }
@@ -882,6 +889,456 @@ function onChange(event) {
     state.filterStatus = target.value;
     rerenderKeepingFocus();
   }
+}
+
+// How far along the pickup-to-drop-off road the parcel sits for each stage.
+// A small wobble keeps an in-progress van moving without jumping back to the start.
+const PARCEL_PROGRESS = {
+  pending_pickup: { at: 0.04, wobble: 0 },
+  picked_up: { at: 0.14, wobble: 0.03 },
+  in_transit: { at: 0.55, wobble: 0.07 },
+  out_for_delivery: { at: 0.9, wobble: 0.035 },
+  delivered: { at: 1, wobble: 0 },
+  delivery_failed: { at: 0.5, wobble: 0, failed: true },
+};
+
+// Offline stand-in used only when the free driving service does not answer.
+// A new district with coordinates still gets a road from that service.
+const ROAD_LINKS = [
+  ["Kwai Chung", "Tsuen Wan", [[22.3670, 114.1220]]],
+  ["Kwai Chung", "Tsing Yi", [[22.3575, 114.1140]]],
+  ["Kwai Chung", "Sham Shui Po", [[22.3510, 114.1280], [22.3410, 114.1400], [22.3355, 114.1500]]],
+  ["Kwai Chung", "Shatin", [[22.3720, 114.1500], [22.3780, 114.1700]]],
+  ["Tsuen Wan", "Tuen Mun", [[22.3700, 114.0800], [22.3750, 114.0300], [22.3850, 113.9900]]],
+  ["Tuen Mun", "Yuen Long", [[22.4050, 113.9800], [22.4250, 114.0000]]],
+  ["Sham Shui Po", "Mong Kok", [[22.3245, 114.1680]]],
+  ["Mong Kok", "Yau Ma Tei", [[22.3152, 114.1700]]],
+  ["Yau Ma Tei", "Tsim Sha Tsui", [[22.3048, 114.1716]]],
+  ["Tsim Sha Tsui", "Wan Chai", [[22.3005, 114.1775], [22.2995, 114.1825], [22.2910, 114.1810], [22.2835, 114.1785]]],
+  ["Tsim Sha Tsui", "Central", [[22.3000, 114.1650], [22.3030, 114.1555], [22.2930, 114.1505], [22.2860, 114.1525]]],
+  ["Central", "Wan Chai", [[22.2798, 114.1650]]],
+  ["Wan Chai", "Causeway Bay", [[22.2785, 114.1785]]],
+  ["Causeway Bay", "North Point", [[22.2845, 114.1910]]],
+  ["Sham Shui Po", "Kowloon City", [[22.3295, 114.1750]]],
+  ["Mong Kok", "Kowloon City", [[22.3225, 114.1780], [22.3245, 114.1850]]],
+  ["Kowloon City", "Wong Tai Sin", [[22.3340, 114.1925]]],
+  ["Wong Tai Sin", "Kwun Tong", [[22.3350, 114.2050], [22.3230, 114.2140]]],
+  ["Kowloon City", "Kwun Tong", [[22.3235, 114.2050], [22.3170, 114.2150]]],
+  ["Wong Tai Sin", "Shatin", [[22.3450, 114.1900], [22.3550, 114.1855], [22.3700, 114.1860]]],
+  ["Shatin", "Ma On Shan", [[22.3950, 114.2050], [22.4100, 114.2200]]],
+  ["Shatin", "Tai Po", [[22.4000, 114.1950], [22.4200, 114.1800], [22.4350, 114.1720]]],
+  ["Tai Po", "Fanling", [[22.4680, 114.1600], [22.4800, 114.1480]]],
+];
+
+let mapHandles = [];
+
+function trackMapBlock(order) {
+  // One parcel: the road from the pickup district to the drop-off district.
+  const from = districtName(order.sender_district);
+  const to = districtName(order.receiver_district);
+  const progress = t(`map.progress.${order.status}`, { from, to });
+  return `
+    <h3>${t("map.heading")}</h3>
+    <p class="note">${progress}</p>
+    <div class="track-map" data-map="parcel" role="img" aria-label="${escapeHtml(progress)}"></div>
+    <ul class="map-legend">
+      <li><i class="swatch warehouse"></i>${t("map.warehouse")}</li>
+      <li><i class="swatch pickup"></i>${t("map.pickup")}</li>
+      <li><i class="swatch dropoff"></i>${t("map.dropoff")}</li>
+      <li><i class="swatch travelled"></i>${t("map.travelled")}</li>
+      <li><i class="swatch remaining"></i>${t("map.remaining")}</li>
+      <li><i class="swatch parcel"></i>${t("map.parcel")}</li>
+    </ul>
+  `;
+}
+
+function dayMapBlock(date) {
+  // The driver's stops for one day, joined in stop order from the warehouse.
+  const label = t("map.day");
+  return `
+    <h3>${label}</h3>
+    <div class="track-map" data-map="day" data-date="${escapeHtml(date)}" role="img" aria-label="${escapeHtml(label)}"></div>
+    <ul class="map-legend">
+      <li><i class="swatch warehouse"></i>${t("map.warehouse")}</li>
+      <li><i class="swatch travelled"></i>${t("map.road")}</li>
+      <li><i class="swatch stop"></i>${t("map.stop")}</li>
+    </ul>
+  `;
+}
+
+function destroyMaps() {
+  // render() replaces the panel HTML, so the previous map objects must go first.
+  mapHandles.forEach((handle) => {
+    if (handle.timer) cancelAnimationFrame(handle.timer);
+    handle.map.remove();
+  });
+  mapHandles = [];
+}
+
+function mountMaps() {
+  // Each data-map block becomes a leaflet map after the HTML is in the page.
+  document.querySelectorAll("[data-map]").forEach((el) => {
+    if (!window.L) {
+      el.textContent = t("map.unavailable");
+      return;
+    }
+    if (el.dataset.map === "parcel" && state.selected) mountParcelMap(el, state.selected.order);
+    if (el.dataset.map === "day") mountDayMap(el);
+  });
+}
+
+function mountParcelMap(el, order) {
+  const warehouse = state.meta.warehouse_district || "Kwai Chung";
+  const points = roadPoints(order.sender_district, order.receiver_district);
+  if (!points.length) {
+    el.textContent = t("map.unavailable");
+    return;
+  }
+  const map = makeMap(el);
+  const band = PARCEL_PROGRESS[order.status] || PARCEL_PROGRESS.pending_pickup;
+  const doneColor = band.failed ? "#8d2b2b" : "#1d3c31";
+  const restColor = band.failed ? "#8d2b2b" : "#a33b16";
+  const hub = placeCoord(warehouse);
+  const pickupAt = placeCoord(order.sender_district);
+  const dropAt = placeCoord(order.receiver_district);
+  const stops = [pickupAt, dropAt];
+  const shown = knownDrivingLine(stops) || points;
+  const casing = L.polyline(shown, { color: "#fffdf8", weight: 9, opacity: 0.95, lineCap: "round", lineJoin: "round" }).addTo(map);
+  const done = L.polyline([], { color: doneColor, weight: 5, lineCap: "round", lineJoin: "round" }).addTo(map);
+  const rest = L.polyline([], { color: restColor, weight: 5, dashArray: "2 10", lineCap: "round", lineJoin: "round" }).addTo(map);
+  addPlaceMarker(map, hub, "warehouse", "KC", t("warehouse.name"));
+  addPlaceMarker(map, nudge(pickupAt, samePoint(pickupAt, hub) ? 1 : 0), "pickup", "", tip(t("map.pickup"), order.sender_district, order.sender_address));
+  const dropNudge = (samePoint(dropAt, hub) ? 1 : 0) + (samePoint(dropAt, pickupAt) ? 1 : 0);
+  addPlaceMarker(map, nudge(dropAt, dropNudge), band.failed ? "failed" : "dropoff", "", tip(t("map.dropoff"), order.receiver_district, order.receiver_address));
+  const moving = band.wobble > 0;
+  const parcel = L.marker(shown[0], {
+    icon: pinIcon("parcel", "", moving),
+    zIndexOffset: 1000,
+    title: t("map.parcel"),
+  }).addTo(map);
+  parcel.bindTooltip(escapeHtml(order.tracking_no), { direction: "top" });
+  const handle = { map, timer: 0, casing, done, rest, parcel, points: shown, band, hub };
+  mapHandles.push(handle);
+  frameMap(map, framePoints(shown, hub));
+  drawParcel(handle, shown, band, 0);
+  if (moving) handle.timer = requestAnimationFrame((now) => rollParcel(handle, band, now));
+  refreshDrivingLine(handle, stops);
+}
+
+function mountDayMap(el) {
+  // Stop numbers follow the same nearest-first order as the cards under the map.
+  const date = el.dataset.date;
+  const warehouse = state.meta.warehouse_district || "Kwai Chung";
+  const orders = state.orders
+    .filter((order) => order.delivery_date === date)
+    .slice()
+    .sort((a, b) => (Number(a.route_sequence) || 0) - (Number(b.route_sequence) || 0));
+  const names = [warehouse];
+  orders.forEach((order) => {
+    if (order.receiver_district && names[names.length - 1] !== order.receiver_district) {
+      names.push(order.receiver_district);
+    }
+  });
+  const stops = names.map(placeCoord);
+  const points = knownDrivingLine(stops) || chainRoads(names);
+  if (!points.length) {
+    el.textContent = t("map.unavailable");
+    return;
+  }
+  const map = makeMap(el);
+  const casing = L.polyline(points, { color: "#fffdf8", weight: 9, opacity: 0.95, lineCap: "round", lineJoin: "round" }).addTo(map);
+  const road = L.polyline(points, { color: "#1d3c31", weight: 5, opacity: 0.95, lineCap: "round", lineJoin: "round" }).addTo(map);
+  const hub = placeCoord(warehouse);
+  addPlaceMarker(map, hub, "warehouse", "KC", t("warehouse.name"));
+  const seen = new Map();
+  orders.forEach((order) => {
+    const base = placeCoord(order.receiver_district);
+    if (!base) return;
+    const count = seen.get(order.receiver_district) || 0;
+    seen.set(order.receiver_district, count + 1);
+    const shift = count + (samePoint(base, hub) ? 1 : 0);
+    const marker = L.marker(base, {
+      icon: pinIcon("stop", String(order.route_sequence || count + 1), false, shift),
+      zIndexOffset: 400 + count,
+    }).addTo(map);
+    marker.bindTooltip(tip(order.tracking_no, order.receiver_district, order.receiver_address), { direction: "top" });
+  });
+  const handle = { map, timer: 0, casing, road, points };
+  mapHandles.push(handle);
+  frameMap(map, points);
+  refreshDrivingLine(handle, stops);
+}
+
+function rollParcel(handle, band, now) {
+  drawParcel(handle, handle.points, band, now || 0);
+  handle.timer = requestAnimationFrame((next) => rollParcel(handle, band, next));
+}
+
+function drawParcel(handle, points, band, now) {
+  // The travelled stretch is solid. The rest of the road stays dotted.
+  const wobble = band.wobble ? Math.sin(now / 700) * band.wobble : 0;
+  const fraction = Math.min(1, Math.max(0, band.at + wobble));
+  const cut = pointAlong(points, fraction);
+  handle.done.setLatLngs(cut.done);
+  handle.rest.setLatLngs(cut.rest);
+  handle.parcel.setLatLng(cut.at);
+}
+
+function makeMap(el) {
+  // Light grey streets, no API key, so the demo map stays readable in class.
+  const map = L.map(el, { scrollWheelZoom: false });
+  const attribution = 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ';
+  const base = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+  const labels = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}";
+  L.tileLayer(base, { attribution, maxZoom: 16 }).addTo(map);
+  L.tileLayer(labels, { attribution, maxZoom: 16 }).addTo(map);
+  return map;
+}
+
+function frameMap(map, points) {
+  // Keep the whole road in view, and do not zoom into a single street.
+  const unique = [];
+  points.forEach((point) => {
+    if (point && !unique.some((item) => samePoint(item, point))) unique.push(point);
+  });
+  if (unique.length >= 2) {
+    map.fitBounds(L.latLngBounds(unique).pad(0.18), { padding: [28, 28], maxZoom: 13 });
+  } else if (unique.length === 1) {
+    map.setView(unique[0], 13);
+  }
+  requestAnimationFrame(() => map.invalidateSize());
+}
+
+function addPlaceMarker(map, at, kind, text, label) {
+  if (!at) return;
+  const marker = L.marker(at, { icon: pinIcon(kind, text, false), zIndexOffset: kind === "warehouse" ? 500 : 300 }).addTo(map);
+  if (label) marker.bindTooltip(label, { direction: "top" });
+}
+
+function pinIcon(kind, text, moving, shift) {
+  // A shared district keeps both stop numbers readable without moving them off the town.
+  const face = moving ? `${kind} moving` : kind;
+  const size = kind === "parcel" ? 18 : 32;
+  const anchor = size / 2 - (shift || 0) * 20;
+  return L.divIcon({
+    className: "map-pin",
+    html: `<span class="map-pin-face ${face}">${escapeHtml(text || "")}</span>`,
+    iconSize: [size, size],
+    iconAnchor: [anchor, size / 2],
+  });
+}
+
+function tip(title, district, address) {
+  return `<strong>${escapeHtml(title)}</strong><br>${escapeHtml(districtName(district))}<br>${escapeHtml(address || "")}`;
+}
+
+function nudge(at, steps) {
+  // Identical district centres would hide one pin, so later pins step aside.
+  if (!at || !steps) return at;
+  return [at[0] + steps * 0.0045, at[1] + steps * 0.0045];
+}
+
+function samePoint(a, b) {
+  if (!a || !b) return false;
+  return Math.abs(a[0] - b[0]) < 0.0001 && Math.abs(a[1] - b[1]) < 0.0001;
+}
+
+const drivingReady = new Map();
+const drivingJobs = new Map();
+
+function routeKey(stops) {
+  const unique = [];
+  (stops || []).forEach((point) => {
+    if (!point) return;
+    const last = unique[unique.length - 1];
+    if (last && samePoint(last, point)) return;
+    unique.push(point);
+  });
+  if (unique.length < 2) return "";
+  return unique.map((point) => `${Number(point[0]).toFixed(5)},${Number(point[1]).toFixed(5)}`).join(";");
+}
+
+function knownDrivingLine(stops) {
+  // A line already fetched in this visit, so a redraw does not flash the stand-in road.
+  const key = routeKey(stops);
+  return key ? drivingReady.get(key) || null : null;
+}
+
+function refreshDrivingLine(handle, stops) {
+  // Replace the stand-in with the driving service's road once it arrives.
+  // A closed map is ignored, so a slow answer cannot draw on the next screen.
+  const key = routeKey(stops);
+  if (!key || drivingReady.has(key)) return;
+  if (!drivingJobs.has(key)) {
+    const job = api(`/api/route?points=${encodeURIComponent(key)}`)
+      .then((data) => (Array.isArray(data.line) && data.line.length >= 2 ? data.line : null))
+      .catch(() => null);
+    drivingJobs.set(key, job);
+    job.then((line) => {
+      if (!line) drivingJobs.delete(key);
+    });
+  }
+  drivingJobs.get(key).then((line) => {
+    if (line) drivingReady.set(key, line);
+    if (!line || !mapHandles.includes(handle)) return;
+    handle.points = line;
+    if (handle.casing) handle.casing.setLatLngs(line);
+    if (handle.road) handle.road.setLatLngs(line);
+    if (handle.parcel) drawParcel(handle, line, handle.band, 0);
+    frameMap(handle.map, framePoints(line, handle.hub));
+  });
+}
+
+function framePoints(line, hub) {
+  const frame = line.slice();
+  if (hub) frame.push(hub);
+  return frame;
+}
+
+function placeCoord(name) {
+  // District centres come from the server so the map matches the CSV.
+  const row = (state.meta.districts || []).find((item) => item.district === name);
+  if (!row) return null;
+  const lat = Number(row.latitude);
+  const lng = Number(row.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return [lat, lng];
+}
+
+function chainRoads(names) {
+  // Join each leg and drop the repeated joint so the line does not double back on itself.
+  const line = [];
+  for (let i = 0; i < names.length - 1; i += 1) {
+    roadPoints(names[i], names[i + 1]).forEach((point, index) => {
+      if (line.length && index === 0) return;
+      line.push(point);
+    });
+  }
+  if (!line.length && names.length) {
+    const only = placeCoord(names[0]);
+    if (only) line.push(only);
+  }
+  return line;
+}
+
+function roadPoints(from, to) {
+  // Local stand-in until the driving service returns. An unknown district is a straight segment.
+  const start = placeCoord(from);
+  const end = placeCoord(to);
+  if (!start) return end ? [end] : [];
+  if (!end || from === to) return [start];
+  const path = roadNames(from, to);
+  if (!path || path.length < 2) return [start, end];
+  const line = [];
+  for (let i = 0; i < path.length - 1; i += 1) {
+    linkPoints(path[i], path[i + 1]).forEach((point, index) => {
+      if (line.length && index === 0) return;
+      line.push(point);
+    });
+  }
+  return line.length ? line : [start, end];
+}
+
+function roadNames(from, to) {
+  // Shortest road by distance, not by the teaching kilometres used to number stops.
+  const nodes = new Set();
+  ROAD_LINKS.forEach(([a, b]) => {
+    nodes.add(a);
+    nodes.add(b);
+  });
+  if (!nodes.has(from) || !nodes.has(to)) return null;
+  const dist = new Map();
+  const prev = new Map();
+  nodes.forEach((name) => dist.set(name, Infinity));
+  dist.set(from, 0);
+  const queue = new Set(nodes);
+  while (queue.size) {
+    let current = null;
+    queue.forEach((name) => {
+      if (current === null || dist.get(name) < dist.get(current)) current = name;
+    });
+    if (current === null || dist.get(current) === Infinity) break;
+    queue.delete(current);
+    if (current === to) break;
+    ROAD_LINKS.forEach(([a, b]) => {
+      const next = a === current ? b : b === current ? a : null;
+      if (!next || !queue.has(next)) return;
+      const score = dist.get(current) + pathLength(linkPoints(current, next));
+      if (score < dist.get(next)) {
+        dist.set(next, score);
+        prev.set(next, current);
+      }
+    });
+  }
+  if (from !== to && !prev.has(to)) return null;
+  const names = [to];
+  while (names[0] !== from && names.length <= nodes.size) {
+    const earlier = prev.get(names[0]);
+    if (!earlier) return null;
+    names.unshift(earlier);
+  }
+  return names[0] === from ? names : null;
+}
+
+function linkPoints(a, b) {
+  const start = placeCoord(a);
+  const end = placeCoord(b);
+  if (!start || !end) return [];
+  const link = ROAD_LINKS.find((item) => (item[0] === a && item[1] === b) || (item[0] === b && item[1] === a));
+  if (!link) return [start, end];
+  const mids = link[0] === a ? link[2] : link[2].slice().reverse();
+  return [start, ...mids, end];
+}
+
+function pointAlong(points, fraction) {
+  if (!points.length) return { done: [], rest: [], at: null };
+  if (points.length === 1 || fraction <= 0) return { done: [points[0]], rest: points.slice(), at: points[0] };
+  const steps = [];
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    const length = haversine(points[i - 1], points[i]);
+    steps.push(length);
+    total += length;
+  }
+  if (total === 0 || fraction >= 1) {
+    const last = points[points.length - 1];
+    return { done: points.slice(), rest: [last], at: last };
+  }
+  let remain = total * fraction;
+  const done = [points[0]];
+  for (let i = 1; i < points.length; i += 1) {
+    if (remain > steps[i - 1]) {
+      done.push(points[i]);
+      remain -= steps[i - 1];
+      continue;
+    }
+    const ratio = steps[i - 1] === 0 ? 0 : remain / steps[i - 1];
+    const at = [
+      points[i - 1][0] + (points[i][0] - points[i - 1][0]) * ratio,
+      points[i - 1][1] + (points[i][1] - points[i - 1][1]) * ratio,
+    ];
+    done.push(at);
+    return { done, rest: [at, ...points.slice(i)], at };
+  }
+  const last = points[points.length - 1];
+  return { done: points.slice(), rest: [last], at: last };
+}
+
+function pathLength(points) {
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) total += haversine(points[i - 1], points[i]);
+  return total;
+}
+
+function haversine(a, b) {
+  if (!a || !b) return 0;
+  const radius = 6371;
+  const dLat = ((b[0] - a[0]) * Math.PI) / 180;
+  const dLng = ((b[1] - a[1]) * Math.PI) / 180;
+  const lat1 = (a[0] * Math.PI) / 180;
+  const lat2 = (b[0] * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * radius * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
 // Switching language redraws the open dashboard without losing the tab or detail.

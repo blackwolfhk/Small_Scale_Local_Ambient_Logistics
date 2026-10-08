@@ -6,7 +6,10 @@ Orders are packed by placement date, then sequenced nearest to the warehouse.
 
 import csv
 import hmac
+import json
 import threading
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -103,7 +106,8 @@ ORDER_FIELDS = [
     "created_at",
 ]
 
-DISTRICT_FIELDS = ["district", "region", "km_from_warehouse"]
+# Kilometres decide the stop order. Latitude and longitude are only for the tracking map.
+DISTRICT_FIELDS = ["district", "region", "km_from_warehouse", "latitude", "longitude"]
 EVENT_FIELDS = ["log_id", "tracking_no", "status", "note", "actor", "created_at"]
 AUDIT_FIELDS = ["log_id", "actor", "action", "detail", "created_at"]
 
@@ -314,6 +318,7 @@ def authenticate(username, password):
 
 def district_rows():
     # Dropdowns list nearer districts first, the same order the route uses.
+    # Map coordinates do not change that order.
     rows = []
     for row in read_table(DISTRICTS, DISTRICT_FIELDS):
         rows.append(
@@ -321,6 +326,8 @@ def district_rows():
                 "district": row["district"],
                 "region": row["region"],
                 "km_from_warehouse": float(row["km_from_warehouse"]),
+                "latitude": float(row["latitude"]),
+                "longitude": float(row["longitude"]),
             }
         )
     rows.sort(key=lambda item: (item["km_from_warehouse"], item["district"]))
@@ -333,6 +340,68 @@ def district_km(name):
         if row["district"] == name:
             return row["km_from_warehouse"]
     raise AppError("Choose a district we deliver to.")
+
+
+# Successful driving shapes only. A failure is not stored, so the next view can try again.
+_route_cache = {}
+# Public demo router: no key, not for a live product. It draws the road for any coordinates.
+OSRM_URL = "https://router.project-osrm.org/route/v1/driving/{coords}?overview=full&geometries=geojson"
+
+
+def parse_route_points(text):
+    # The map asks for a driving line through these latitude,longitude stops, in order.
+    parts = [part.strip() for part in str(text or "").split(";") if part.strip()]
+    if not 2 <= len(parts) <= 15:
+        raise AppError("Give between 2 and 15 map points.")
+    points = []
+    for part in parts:
+        bits = part.split(",")
+        if len(bits) != 2:
+            raise AppError("Each map point needs a latitude and a longitude.")
+        try:
+            lat = float(bits[0])
+            lng = float(bits[1])
+        except ValueError as exc:
+            raise AppError("Each map point needs a latitude and a longitude.") from exc
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise AppError("A map point is outside the world.")
+        if points and abs(points[-1][0] - lat) < 1e-5 and abs(points[-1][1] - lng) < 1e-5:
+            continue
+        points.append((lat, lng))
+    if len(points) < 2:
+        raise AppError("Give two different map points.")
+    return points
+
+
+def driving_line(points):
+    # Ask the free router for the road that visits these coordinates in order.
+    # The teaching kilometres still decide stop numbers. This line is only the map.
+    key = tuple((round(lat, 5), round(lng, 5)) for lat, lng in points)
+    with _lock:
+        cached = _route_cache.get(key)
+    if cached is not None:
+        return cached
+    coords = ";".join(f"{lng:.6f},{lat:.6f}" for lat, lng in points)
+    request = urllib.request.Request(
+        OSRM_URL.format(coords=coords),
+        headers={"User-Agent": "AmbientLogisticsClassroomDemo/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (OSError, urllib.error.URLError, ValueError, json.JSONDecodeError) as exc:
+        raise AppError("The road service did not answer.") from exc
+    routes = payload.get("routes") or []
+    geometry = routes[0].get("geometry") if routes else {}
+    raw = (geometry or {}).get("coordinates") or []
+    if payload.get("code") != "Ok" or len(raw) < 2:
+        raise AppError("No driving road was found for those places.")
+    line = [[lat, lng] for lng, lat in raw]
+    with _lock:
+        if len(_route_cache) > 80:
+            _route_cache.clear()
+        _route_cache[key] = line
+    return line
 
 
 def directory(user):

@@ -165,6 +165,15 @@ def meta(_user):
     return jsonify(services.meta())
 
 
+@app.get("/api/route")
+@endpoint
+def route_line(_user):
+    # Driving shape for the map. Any saved coordinates can be sent, including a new district.
+    # The browser keeps its own line if this service does not answer.
+    points = services.parse_route_points(request.args.get("points", ""))
+    return jsonify(line=services.driving_line(points))
+
+
 @app.get("/api/directory")
 @endpoint
 def people_directory(user):

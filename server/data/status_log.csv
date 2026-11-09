@@ -22,3 +22,4 @@ log_id,tracking_no,status,note,actor,created_at
 21,tracking010,in_transit,Loaded on the vehicle and in transit,lee.kf,2026-12-27T08:30:00
 22,tracking010,out_for_delivery,Arrived at the receiver for signature,lee.kf,2026-12-27T09:15:00
 23,tracking010,delivered,Signed by Chan Tai Man,chan.tm,2026-12-27T15:20:00
+24,tracking011,pending_pickup,Order placed by the sender,cheung.cy,2026-10-16T13:50:21

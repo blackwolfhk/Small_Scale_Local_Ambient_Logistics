@@ -11,6 +11,10 @@ The screens follow the project proposal and the user roles agreed on 2 Oct 2026.
 
 A sender login and a receiver login use the **same dashboard**. Each can switch between Send and Receive. The role only chooses which tab opens first. Someone who usually sends can still sign for a parcel addressed to them.
 
+## Team learning guides
+
+Start with [the four-area team guide](TEAM_GUIDE.md) for Login, Order Placement, Package Sorting, and Status Tracking. Each area has its own code reading guide and walkthrough. For collaboration, use the [simple Git guide for Mac and Windows](GIT_GUIDE.md).
+
 ## Run it
 
 The demo needs Python 3.10 or newer. Install and run inside the project virtual environment so every command uses the same Python.

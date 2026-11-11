@@ -1,0 +1,181 @@
+from playwright.sync_api import Page, expect
+
+class Test_Login():
+    def test_0001_CorrectACPW (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("admin")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/dashboard")
+
+    def test_0002_CorrectACWrongPW (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("admin")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("4654798465")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/login")
+        expect(page.get_by_role("textbox", name="Username")).to_be_empty()
+        expect(page.get_by_role("textbox", name="Password")).to_be_empty()
+        expect(page.get_by_text("Username or password is not")).to_be_visible()
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+
+    def test_0003_WrongACCorrectPW (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("admin123")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/login")
+        expect(page.get_by_role("textbox", name="Username")).to_be_empty()
+        expect(page.get_by_role("textbox", name="Password")).to_be_empty()
+        expect(page.get_by_text("Username or password is not")).to_be_visible()
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+
+    def test_0004_EmptyACPW (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/")
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+
+    def test_0005_EmptyACCorrectPW (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/")
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+
+    def test_0006_EmptyACWrongPW (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("asdsad")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/")
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+
+    def test_0007_CorrectACEmptyPW (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("admin")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/")
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+
+    def test_0008_WrongACEmptyPW (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("admin123")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/")
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+
+    def test_0009_AdminDashboard (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("admin")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/dashboard")
+        expect(page.get_by_role("banner").get_by_text("Admin", exact=True)).to_be_visible()
+
+    def test_0010_SenderDashboard (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("chan.tm")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/dashboard")
+        expect(page.get_by_text("Sender", exact=True)).to_be_visible()
+
+    def test_0011_ReceiverDashboard (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("wong.ml")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/dashboard")
+        expect(page.get_by_text("Receiver", exact=True)).to_be_visible()
+
+    def test_0012_DeliveryPersonDashboard (self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("lee.kf")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/dashboard")
+        expect(page.get_by_text("Delivery person")).to_be_visible()
+
+    def test_0013_AdminLogout(self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("admin")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        page.get_by_role("button", name="Log out").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/")
+        expect(page.get_by_role("textbox", name="Username")).to_be_empty()
+        expect(page.get_by_role("textbox", name="Password")).to_be_empty()
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+
+
+    def test_0014_SenderLogout(self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("chan.tm")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        page.get_by_role("button", name="Log out").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/")
+        expect(page.get_by_role("textbox", name="Username")).to_be_empty()
+        expect(page.get_by_role("textbox", name="Password")).to_be_empty()
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+
+    def test_0015_ReceiverLogout(self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("wong.ml")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        page.get_by_role("button", name="Log out").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/")
+        expect(page.get_by_role("textbox", name="Username")).to_be_empty()
+        expect(page.get_by_role("textbox", name="Password")).to_be_empty()
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+
+    def test_0016_DeliveryPersonLogout(self, page: Page, launch_app):
+        page.goto(launch_app)
+        page.get_by_role("textbox", name="Username").click()
+        page.get_by_role("textbox", name="Username").fill("wong.ml")
+        page.get_by_role("textbox", name="Password").click()
+        page.get_by_role("textbox", name="Password").fill("demo123")
+        page.get_by_role("button", name="Log in").click()
+        page.get_by_role("button", name="Log out").click()
+        expect(page).to_have_url("http://127.0.0.1:5050/")
+        expect(page.get_by_role("textbox", name="Username")).to_be_empty()
+        expect(page.get_by_role("textbox", name="Password")).to_be_empty()
+        expect(page.get_by_role("button", name="Log in")).to_be_enabled()

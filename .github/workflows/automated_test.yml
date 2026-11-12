@@ -1,0 +1,38 @@
+name: automated test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  automation_test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout the branch
+        uses: actions/checkout@v4
+
+      - name: setup python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: install python requirement
+        run: |
+          python3 -m pip install -r server/requirements.txt
+          python3 -m pip install -r requirements_test.txt
+
+      - name: install playwright chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: run automation scripts
+        run: python -m pytest ./tests/

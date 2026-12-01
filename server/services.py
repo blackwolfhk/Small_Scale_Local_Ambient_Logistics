@@ -1,7 +1,7 @@
-"""CSV storage and delivery rules for the ambient logistics demo.
+"""Read and write the CSVs behind Metropolitan Logistics.
 
-One Kwai Chung warehouse, one 200 kg vehicle, room-temperature goods.
-Orders are packed by placement date, then sequenced nearest to the warehouse.
+The Kwai Chung warehouse has one van. We find a day with room for each parcel,
+then number that day's stops by distance from the warehouse.
 """
 
 import csv
@@ -13,26 +13,26 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-# This module lives in server/. The CSV files are the database beside it.
+# Use the folder beside this file so the server can start from any directory.
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 
-# Hong Kong local time so dates do not drift with the machine timezone.
+# The warehouse uses Hong Kong time even if the server is running elsewhere.
 HK = timezone(timedelta(hours=8))
 
 WAREHOUSE = "Kwai Chung Warehouse"
 VEHICLE_ID = "VAN-01"
 VEHICLE_MAX_KG = 200
 RATE_HKD_PER_KG = 8
-# 28 Dec 2026 plus five days is 2 Jan 2027, matching the proposal sample.
+# The proposal gives the warehouse five days before the earliest delivery.
 DELIVERY_LAG_DAYS = 5
 DEMO_PASSWORD = "demo123"
 
-# Sender and receiver are both customer logins. They share one dashboard.
+# Either customer role can send or receive a parcel on the same dashboard.
 CUSTOMER_ROLES = {"sender", "receiver"}
 
-# Parcel stages in the order a delivery person normally moves them.
-# Delivered needs the receiver's signature. Failure can be reported before that.
+# List the regular delivery stages first. A problem like a missed pickup can
+# end the delivery early.
 STATUS_LABELS = {
     "pending_pickup": "Pending pickup",
     "picked_up": "Picked up",
@@ -106,7 +106,7 @@ ORDER_FIELDS = [
     "created_at",
 ]
 
-# Kilometres decide the stop order. Latitude and longitude are only for the tracking map.
+# The distance column sets stop order. The map needs the coordinates to draw the route.
 DISTRICT_FIELDS = ["district", "region", "km_from_warehouse", "latitude", "longitude"]
 EVENT_FIELDS = ["log_id", "tracking_no", "status", "note", "actor", "created_at"]
 AUDIT_FIELDS = ["log_id", "actor", "action", "detail", "created_at"]
@@ -117,20 +117,20 @@ DISTRICTS = "districts.csv"
 EVENTS = "status_log.csv"
 AUDIT = "audit_log.csv"
 
-# One process-wide lock so two requests cannot half-write the same CSV.
+# Hold the same lock across a read, edit, and write. It needs to be reentrant
+# because the CSV helpers also take the lock.
 _lock = threading.RLock()
 
 
 class AppError(Exception):
-    # User-facing failure with an HTTP status. Other exceptions stay as server errors.
+    # The API can send these messages back with the matching HTTP status.
     def __init__(self, message, status=400):
         super().__init__(message)
         self.status = status
 
 
 def read_table(filename, fields):
-    # Load one CSV. The demo is small, so reading the whole file each time is deliberate.
-    # A missing file means the classroom seed has not been written yet.
+    # The files are small enough to read in full. A missing file is a setup error.
     with _lock:
         path = DATA / filename
         if not path.exists():
@@ -148,8 +148,8 @@ def read_table(filename, fields):
 
 
 def write_table(filename, fields, rows):
-    # Write a temporary file and replace the CSV in one step.
-    # Every row must contain the template columns so a bad write cannot blank them out.
+    # Finish writing the temporary file before replacing the original. Catch missing
+    # keys here so a row with the wrong shape can't silently lose data.
     with _lock:
         path = DATA / filename
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -172,17 +172,17 @@ def write_table(filename, fields, rows):
 
 
 def today():
-    # Placement dates use the Hong Kong calendar, not UTC.
+    # Midnight in Hong Kong starts the next day for bookings.
     return datetime.now(HK).date()
 
 
 def iso_now():
-    # Store local clock time without a zone suffix. The UI must not reinterpret it.
+    # Saved timestamps are Hong Kong wall-clock time with no UTC offset attached.
     return datetime.now(HK).strftime("%Y-%m-%dT%H:%M:%S")
 
 
 def as_date(value):
-    # Accept a date object or the YYYY-MM-DD text stored in the CSV.
+    # Pass date objects through. For stored text, the first ten characters are the date.
     if hasattr(value, "isoformat") and not isinstance(value, str):
         return value
     try:
@@ -192,20 +192,20 @@ def as_date(value):
 
 
 def pretty_date(value):
-    # Fixed English month names so the screen does not depend on the OS language.
+    # Use English month names regardless of the server's locale.
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     day = as_date(value)
     return f"{day.day} {months[day.month - 1]} {day.year}"
 
 
 def grams(value):
-    # Compare weights in integer grams so decimal kilograms do not drift.
-    # The vehicle limit of 200 kg is 20000 grams.
+    # Add weights in hundredths of a kilogram to avoid float drift at the van limit.
+    # Each unit here is 10 g.
     return int(round(float(value) * 100))
 
 
 def compact_number(value):
-    # Keep whole kilograms as integers in the CSV and keep one decimal when needed.
+    # Use '20' for a whole number and '20.50' for a fraction in the CSV.
     number = round(float(value), 2)
     if number.is_integer():
         return str(int(number))
@@ -213,13 +213,13 @@ def compact_number(value):
 
 
 def money(amount):
-    # Freight is shown in Hong Kong dollars with cents.
+    # Keep two decimal places on quotes, even when the fee is a whole dollar.
     return f"HK${float(amount):.2f}"
 
 
 def clean_text(value, limit):
-    # Collapse line breaks so one CSV row stays one record.
-    # A leading = + - or @ is quoted so a spreadsheet does not treat it as a formula.
+    # Flatten pasted text to one line and prefix formula-like values with an apostrophe
+    # so they're treated as text when someone opens the CSV in a spreadsheet.
     text = " ".join(str(value or "").split())
     if text[:1] in "=+-@":
         text = "'" + text
@@ -227,7 +227,7 @@ def clean_text(value, limit):
 
 
 def required_text(value, label, limit):
-    # Blank required fields stop the write before a half-empty order is stored.
+    # Use the field's label in the error so the user knows what to fill in.
     text = clean_text(value, limit)
     if not text:
         raise AppError(f"Enter the {label}.")
@@ -235,8 +235,7 @@ def required_text(value, label, limit):
 
 
 def parse_weight(value):
-    # One parcel cannot be heavier than the only vehicle.
-    # Zero or text is rejected before planning looks for a delivery day.
+    # Accept 0.1 kg up to one vanload. A parcel has to fit on a single trip.
     try:
         weight = round(float(value), 2)
     except (TypeError, ValueError) as exc:
@@ -247,8 +246,7 @@ def parse_weight(value):
 
 
 def next_numeric_id(rows):
-    # History files use a plain increasing number.
-    # The next id is one higher than the current maximum.
+    # Start one above the largest log ID, even if the file has gaps.
     best = 0
     for row in rows:
         try:
@@ -259,8 +257,7 @@ def next_numeric_id(rows):
 
 
 def next_order_number(orders):
-    # order011 follows the highest order00N already in the file.
-    # Tracking numbers use the same digits so the pair stays obvious.
+    # Order and tracking IDs share one sequence. Continue from the largest order number.
     best = 0
     for order in orders:
         digits = "".join(char for char in order["order_id"] if char.isdigit())
@@ -270,8 +267,7 @@ def next_order_number(orders):
 
 
 def find_user(username):
-    # Look up one account, including the password, for the login check only.
-    # Callers that send data to the browser must use public_user instead.
+    # This returns the raw CSV row, including the password. Use public_user at the API boundary.
     for row in read_table(USERS, USER_FIELDS):
         if row["username"] == username:
             return row
@@ -279,14 +275,14 @@ def find_user(username):
 
 
 def public_user(user):
-    # Drop the password before a profile is rendered or returned as JSON.
+    # Leave the password behind and give the browser a label it can display for the role.
     data = {key: user[key] for key in USER_FIELDS if key != "password"}
     data["role_label"] = ROLE_LABELS.get(user["role"], user["role"])
     return data
 
 
 def demo_people():
-    # Login buttons follow the CSV, ordered sender, receiver, delivery, then admin.
+    # Group the login buttons by role and sort each group by name.
     people = [public_user(row) for row in read_table(USERS, USER_FIELDS)]
     order = {"sender": 0, "receiver": 1, "delivery": 2, "admin": 3}
     people.sort(key=lambda person: (order.get(person["role"], 9), person["name"]))
@@ -294,8 +290,7 @@ def demo_people():
 
 
 def password_hint():
-    # Show the shared demo password only while every account still uses it.
-    # After a password is edited in the CSV the hint disappears.
+    # Offer the password hint only if every account still uses the demo password.
     passwords = {row["password"] for row in read_table(USERS, USER_FIELDS)}
     if passwords == {DEMO_PASSWORD}:
         return DEMO_PASSWORD
@@ -303,8 +298,8 @@ def password_hint():
 
 
 def authenticate(username, password):
-    # Reject an empty form before comparing it with the CSV.
-    # Unknown user and wrong password share one message.
+    # Use one error for unknown accounts and wrong passwords so the form gives
+    # away as little as possible about which usernames exist.
     username = str(username or "").strip()
     password = str(password or "")
     if not username or not password or len(password) > 80:
@@ -317,8 +312,7 @@ def authenticate(username, password):
 
 
 def district_rows():
-    # Dropdowns list nearer districts first, the same order the route uses.
-    # Map coordinates do not change that order.
+    # List nearby districts first in the dropdowns, using the same distances as the planner.
     rows = []
     for row in read_table(DISTRICTS, DISTRICT_FIELDS):
         rows.append(
@@ -335,21 +329,21 @@ def district_rows():
 
 
 def district_km(name):
-    # Unknown districts are refused so a route always has a distance.
+    # Require a known district so every planned stop has a warehouse distance.
     for row in district_rows():
         if row["district"] == name:
             return row["km_from_warehouse"]
     raise AppError("Choose a district we deliver to.")
 
 
-# Successful driving shapes only. A failure is not stored, so the next view can try again.
+# Cache routes after a successful lookup. A later request can retry a failed lookup.
 _route_cache = {}
-# Public demo router: no key, not for a live product. It draws the road for any coordinates.
+# The classroom demo gets road geometry from the public OSRM endpoint.
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving/{coords}?overview=full&geometries=geojson"
 
 
 def parse_route_points(text):
-    # The map asks for a driving line through these latitude,longitude stops, in order.
+    # Read the map's latitude/longitude pairs in order and skip nearly identical neighbours.
     parts = [part.strip() for part in str(text or "").split(";") if part.strip()]
     if not 2 <= len(parts) <= 15:
         raise AppError("Give between 2 and 15 map points.")
@@ -374,13 +368,13 @@ def parse_route_points(text):
 
 
 def driving_line(points):
-    # Ask the free router for the road that visits these coordinates in order.
-    # The teaching kilometres still decide stop numbers. This line is only the map.
+    # Get the road path for the map. The planner gets its stop order from the CSV distances.
     key = tuple((round(lat, 5), round(lng, 5)) for lat, lng in points)
     with _lock:
         cached = _route_cache.get(key)
     if cached is not None:
         return cached
+    # OSRM expects longitude before latitude. The map uses latitude first.
     coords = ";".join(f"{lng:.6f},{lat:.6f}" for lat, lng in points)
     request = urllib.request.Request(
         OSRM_URL.format(coords=coords),
@@ -405,8 +399,8 @@ def driving_line(points):
 
 
 def directory(user):
-    # Contact fields are visible so a sender can address another classmate account.
-    # Delivery staff and admin are not selectable as receivers.
+    # The send form uses these profiles to fill in the recipient's district and address.
+    # Leave the current account out of the picker.
     people = []
     for row in read_table(USERS, USER_FIELDS):
         if row["role"] not in CUSTOMER_ROLES or row["username"] == user["username"]:
@@ -417,14 +411,12 @@ def directory(user):
 
 
 def freight_quote(weight_kg):
-    # Room-temperature freight is a flat rate per kilogram.
-    # The send form shows this figure before the order is saved.
+    # Use the same per-kilogram rate for estimates and saved orders.
     return round(float(weight_kg) * RATE_HKD_PER_KG, 2)
 
 
 def choose_delivery_date(orders, placement, weight_kg):
-    # The first eligible day is the placement date plus the proposal lag.
-    # The parcel spills to a later day when the 200 kg vehicle is already full.
+    # Try up to 21 dates, starting five days after the order was placed.
     day = as_date(placement) + timedelta(days=DELIVERY_LAG_DAYS)
     incoming = grams(weight_kg)
     for _ in range(21):
@@ -439,8 +431,8 @@ def choose_delivery_date(orders, placement, weight_kg):
 
 
 def resequence(orders, day):
-    # Nearest drop-off from Kwai Chung comes first.
-    # The same distance keeps the earlier order id, as with the two Yuen Long stops.
+    # Number the nearest drop-off from Kwai Chung first. Break distance ties by order ID
+    # so the two Yuen Long stops have a consistent order.
     day_text = day.isoformat() if hasattr(day, "isoformat") and not isinstance(day, str) else str(day)
     distances = {row["district"]: row["km_from_warehouse"] for row in district_rows()}
     group = [order for order in orders if order.get("delivery_date") == day_text]
@@ -450,8 +442,7 @@ def resequence(orders, day):
 
 
 def open_stop_count(orders, username):
-    # Open stops are those not delivered and not failed.
-    # The count is used only when a delivery day has no driver yet.
+    # Compare unfinished stops across all dates when assigning an unclaimed day.
     return sum(
         1
         for order in orders
@@ -461,8 +452,8 @@ def open_stop_count(orders, username):
 
 
 def choose_courier(orders, day):
-    # A new stop joins the delivery person who already has that day.
-    # An empty day goes to whoever has fewer open stops.
+    # Give the new stop to the driver with the most non-failed stops that day.
+    # Otherwise, pick the driver with the fewest unfinished stops overall.
     day_text = day.isoformat() if hasattr(day, "isoformat") and not isinstance(day, str) else str(day)
     tally = {}
     for order in orders:
@@ -483,8 +474,8 @@ def choose_courier(orders, day):
 
 
 def build_quote(weight_kg, receiver_district=""):
-    # Freight is calculated first, then a delivery day is chosen from remaining capacity.
-    # Distance changes stop order, not the price.
+    # The send form can ask for a quote before a district is selected. Any distance
+    # shown in the quote is for reference. The price depends on weight alone.
     weight = parse_weight(weight_kg)
     receiver_district = str(receiver_district or "").strip()
     day = choose_delivery_date(read_table(ORDERS, ORDER_FIELDS), today(), weight)
@@ -505,8 +496,7 @@ def build_quote(weight_kg, receiver_district=""):
 
 
 def record_event(tracking_no, status, note, actor):
-    # Parcel timeline shown when someone opens the order detail.
-    # The actor is the username that caused the change.
+    # Add a line to the parcel's tracking history with the username behind the change.
     with _lock:
         rows = read_table(EVENTS, EVENT_FIELDS)
         rows.append(
@@ -523,8 +513,8 @@ def record_event(tracking_no, status, note, actor):
 
 
 def record_audit(actor, action, detail):
-    # Staff trail for login and for changes that are not only a parcel status.
-    # This is separate from the tracking timeline the customer sees.
+    # The admin audit log covers sign-ins and actions like replanning that don't
+    # belong on a single parcel's timeline.
     with _lock:
         rows = read_table(AUDIT, AUDIT_FIELDS)
         rows.append(
@@ -540,8 +530,8 @@ def record_audit(actor, action, detail):
 
 
 def can_see(user, order):
-    # Hide other people's parcels. Callers turn a miss into "not found".
-    # Admin sees every row. A driver sees only stops assigned to them.
+    # Admin can see every parcel. Drivers get their assigned stops and customers get
+    # parcels they send or receive.
     if user["role"] == "admin":
         return True
     if user["role"] == "delivery":
@@ -552,7 +542,7 @@ def can_see(user, order):
 
 
 def find_order(orders, tracking_no):
-    # Tracking number is the public id used in the URL.
+    # Order links use the tracking number customers receive.
     for order in orders:
         if order["tracking_no"] == tracking_no:
             return order
@@ -560,9 +550,9 @@ def find_order(orders, tracking_no):
 
 
 def sort_orders(orders):
-    # Delivery day, then the suggested stop number, then the order id.
+    # Group stops by delivery day, with route order within each day.
     def sort_key(order):
-        # Missing stop numbers sort first so a bad row is easy to see.
+        # Put stops with missing or invalid numbers near the top so they stand out.
         try:
             sequence = int(order.get("route_sequence") or 0)
         except ValueError:
@@ -573,8 +563,8 @@ def sort_orders(orders):
 
 
 def present(order, user, users, districts):
-    # Copy the row before adding labels so the CSV is not rewritten with display fields.
-    # is_sender and is_receiver tell the shared dashboard which actions to offer.
+    # Add display fields to a copy of the CSV row. The dashboard uses the sender
+    # and receiver flags to decide which actions to show for this parcel.
     data = dict(order)
     data["weight_kg"] = float(order["weight_kg"])
     data["freight_hkd"] = float(order["freight_hkd"])
@@ -598,15 +588,15 @@ def present(order, user, users, districts):
 
 
 def present_one(order, user):
-    # Build the display maps once for a single order after a write.
+    # The detail view and write responses only need to look up labels for one order.
     users = {row["username"]: row for row in read_table(USERS, USER_FIELDS)}
     districts = {row["district"]: row for row in district_rows()}
     return present(order, user, users, districts)
 
 
 def orders_for(user):
-    # Admin receives the full file. Everyone else receives only their own rows.
-    # A sender also sees parcels they are due to receive, and the reverse.
+    # For customers, check both usernames on each parcel. Someone who usually
+    # sends may also have deliveries coming in.
     rows = read_table(ORDERS, ORDER_FIELDS)
     if user["role"] == "admin":
         chosen = rows
@@ -626,15 +616,15 @@ def orders_for(user):
 
 
 def events_for(tracking_no):
-    # Status history for one tracking number, oldest first.
+    # Use the log IDs to keep events in history order even when timestamps match.
     rows = [row for row in read_table(EVENTS, EVENT_FIELDS) if row["tracking_no"] == tracking_no]
     rows.sort(key=lambda row: int(row["log_id"] or 0))
     return rows
 
 
 def order_detail(user, tracking_no):
-    # Same visibility rule as the list, plus the timeline.
-    # An order that belongs to someone else is reported as missing.
+    # Share the order and its history only with someone who can see the parcel.
+    # A 404 also keeps someone from probing for another customer's tracking number.
     orders = read_table(ORDERS, ORDER_FIELDS)
     order = find_order(orders, tracking_no)
     if order is None or not can_see(user, order):
@@ -643,22 +633,20 @@ def order_detail(user, tracking_no):
 
 
 def ensure_customer(user):
-    # Both sender and receiver logins may place an order.
-    # Delivery staff and admin cannot create through this call.
+    # Both customer roles can use the Send tab to place an order.
     if user["role"] not in CUSTOMER_ROLES:
         raise AppError("Only a sender or receiver can place an order.", 403)
 
 
 def ensure_admin(user):
-    # Summary, people, audit, replan, and unrestricted edits belong to admin.
-    # Other roles are refused rather than given a trimmed copy.
+    # The operations desk needs admin access for its reports and planning actions.
     if user["role"] != "admin":
         raise AppError("Only admin can open this.", 403)
 
 
 def create_order(user, body):
-    # Pack by placement date and weight, then number the stops nearest-first.
-    # The sender identity comes from the login, not from the form.
+    # Use the signed-in account as the sender. Once the parcel fits on a delivery
+    # day, add it to that day's route and number the stops again.
     ensure_customer(user)
     with _lock:
         orders = read_table(ORDERS, ORDER_FIELDS)
@@ -726,8 +714,8 @@ def create_order(user, body):
 
 
 def _change(user, tracking_no, new_status, allowed_from, note):
-    # Move one stop forward only from the stage that is allowed to precede it.
-    # Admin may use the same steps; a driver may move only their own stops.
+    # Check that this driver can see the stop and that it is at the expected stage
+    # before recording a change. Admin can use the same steps on any stop.
     if user["role"] not in ("delivery", "admin"):
         raise AppError("Only a delivery person or admin can move this stage.", 403)
     with _lock:
@@ -747,8 +735,7 @@ def _change(user, tracking_no, new_status, allowed_from, note):
 
 
 def confirm_pickup(user, tracking_no):
-    # Driver records collection from the sender.
-    # The parcel stays picked up until it is marked in transit.
+    # Collection is a separate step from loading the parcel onto the van.
     return _change(
         user,
         tracking_no,
@@ -759,8 +746,7 @@ def confirm_pickup(user, tracking_no):
 
 
 def mark_in_transit(user, tracking_no):
-    # The parcel is on VAN-01 and the route has started.
-    # The receiver still cannot sign until this stop is marked arrived.
+    # Mark the parcel as travelling once it has been collected and loaded.
     return _change(
         user,
         tracking_no,
@@ -771,8 +757,7 @@ def mark_in_transit(user, tracking_no):
 
 
 def arrive_for_signature(user, tracking_no):
-    # This is the handoff stage from the proposal: out for delivery, waiting for a signature.
-    # Only an in-transit stop can be marked arrived, so earlier stages stay in order.
+    # The handoff starts when the driver reaches the receiver. This opens signing.
     return _change(
         user,
         tracking_no,
@@ -783,8 +768,8 @@ def arrive_for_signature(user, tracking_no):
 
 
 def sign_pod(user, tracking_no, signer_name):
-    # The receiver account signs, even when that person usually logs in as a sender.
-    # The parcel must already be out for delivery, otherwise there is nothing to sign.
+    # Once arrival is recorded, the customer named as the receiver on this parcel
+    # can sign. Their usual account role can still be sender.
     with _lock:
         orders = read_table(ORDERS, ORDER_FIELDS)
         order = find_order(orders, tracking_no)
@@ -806,8 +791,8 @@ def sign_pod(user, tracking_no, signer_name):
 
 
 def report_failure(user, tracking_no, reason):
-    # Failure is allowed from any stage before delivery, including a missed pickup.
-    # The reason is stored on the order and in the parcel history.
+    # From any open stage, the assigned driver or admin can record a failure.
+    # Keep the reason on the parcel and in its tracking history.
     if reason not in FAIL_REASONS:
         raise AppError("Choose a failure reason from the list.")
     if user["role"] not in ("delivery", "admin"):
@@ -828,8 +813,8 @@ def report_failure(user, tracking_no, reason):
 
 
 def admin_update(user, tracking_no, body):
-    # Admin can correct weight, address, driver, remarks, and status directly.
-    # Freight is recalculated from the weight so the row stays on the same rate.
+    # Use the normal freight rate after a weight edit. Admin can set a status
+    # directly when correcting an order.
     ensure_admin(user)
     with _lock:
         orders = read_table(ORDERS, ORDER_FIELDS)
@@ -858,6 +843,7 @@ def admin_update(user, tracking_no, body):
         order["courier_username"] = courier_name
         previous = order["status"]
         order["status"] = new_status
+        # Clear signature or failure details when they no longer match the status.
         if new_status != "delivered":
             order["pod_signed_by"] = ""
             order["pod_signed_at"] = ""
@@ -883,14 +869,14 @@ def admin_update(user, tracking_no, body):
 
 
 def replan_pending(user):
-    # Only pending pickups move. Parcels already on the van keep their day.
-    # Pending rows are cleared first so the 200 kg check does not count them twice.
+    # Rebook pending pickups oldest first. Keep the dates on the other orders.
     ensure_admin(user)
     with _lock:
         orders = read_table(ORDERS, ORDER_FIELDS)
         pending = [order for order in orders if order["status"] == "pending_pickup"]
         pending.sort(key=lambda order: (order["placement_date"], order["order_id"]))
         touched = {order["delivery_date"] for order in pending if order["delivery_date"]}
+        # Release the old slots first so each pending parcel uses capacity only once.
         for order in pending:
             order["delivery_date"] = ""
             order["courier_username"] = ""
@@ -908,8 +894,7 @@ def replan_pending(user):
 
 
 def loads_by_day(orders):
-    # Sum the kilograms already assigned to each delivery date.
-    # Failed orders do not occupy the vehicle; delivered orders still do.
+    # Count completed deliveries toward the day's load. A failed order frees its slot.
     buckets = {}
     counts = {}
     for order in orders:
@@ -934,8 +919,8 @@ def loads_by_day(orders):
 
 
 def summary(user):
-    # Counts and vehicle loads for the operations desk.
-    # The 3 Jan sample is expected to show as over the 200 kg limit.
+    # The sample on 3 January deliberately exceeds 200 kg so the desk shows
+    # a day that needs replanning.
     ensure_admin(user)
     orders = read_table(ORDERS, ORDER_FIELDS)
     counts = {key: 0 for key in STATUS_LABELS}
@@ -952,13 +937,13 @@ def summary(user):
 
 
 def list_users(user):
-    # Account list for admin, without passwords.
+    # Reuse the public profiles used by the login screen for the admin list.
     ensure_admin(user)
     return demo_people()
 
 
 def list_audit(user, limit=30):
-    # Newest staff actions first, capped so the page stays short.
+    # The desk shows the latest entries. Log IDs keep their order when times match.
     ensure_admin(user)
     rows = read_table(AUDIT, AUDIT_FIELDS)
     rows.sort(key=lambda row: int(row["log_id"] or 0), reverse=True)
@@ -966,7 +951,7 @@ def list_audit(user, limit=30):
 
 
 def meta():
-    # Shared settings the screens display, so the rate and the limit live in one place.
+    # Give the browser the same limits, labels, and choices the server uses.
     return {
         "warehouse": WAREHOUSE,
         "warehouse_district": "Kwai Chung",

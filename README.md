@@ -1,4 +1,4 @@
-# Small Scale Local Ambient Logistics
+# Metropolitan Logistics
 
 A classroom demo for COMP 8500SEF. It is a small website for room-temperature parcels: one warehouse in Kwai Chung and one vehicle that holds 200 kg.
 

@@ -76,16 +76,7 @@ a { color: var(--green); }
 
 .brand small { display: block; font-family: "Public Sans", sans-serif; letter-spacing: 0; }
 
-.mark {
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-  background: var(--green);
-  color: #f6f1e6;
-  font-weight: 700;
-}
+.brand-icon { display: block; flex: none; }
 
 .pill, .badge {
   display: inline-block;
@@ -136,6 +127,10 @@ a { color: var(--green); }
 }
 
 .hero .eyebrow, .hero .lede { color: #d5e4db; }
+
+.hero-brand { display: flex; align-items: center; gap: clamp(12px, 2vw, 18px); }
+
+.hero-brand h1 { margin: 0; }
 
 .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 700; }
 
@@ -376,7 +371,9 @@ th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--lin
 
 @media (max-width: 860px) {
   .login, .split, .stop { grid-template-columns: 1fr; }
+  .topbar, .who { flex-wrap: wrap; }
   .hero { padding: 32px 20px; }
+  .hero-brand .brand-icon { width: 64px; height: 64px; }
   h1 { font-size: 32px; }
   .track-map { height: 260px; }
 }

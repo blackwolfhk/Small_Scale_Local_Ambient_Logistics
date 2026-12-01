@@ -6,7 +6,10 @@
 <main class="login">
   <section class="hero">
     <p class="eyebrow" data-i18n="login.eyebrow">COMP 8500SEF · room temperature</p>
-    <h1>Metropolitan Logistics</h1>
+    <div class="hero-brand">
+      <img class="brand-icon" src="{{ url_for('static', filename='metropolitan-icon.png') }}" width="72" height="72" alt="">
+      <h1>Metropolitan Logistics</h1>
+    </div>
     <p class="lede" data-i18n="login.lede">One warehouse in Kwai Chung, one 200 kg vehicle, and goods that stay at room temperature.</p>
     <ol class="steps">
       <li data-i18n="login.step1">Sender places an order after login.</li>

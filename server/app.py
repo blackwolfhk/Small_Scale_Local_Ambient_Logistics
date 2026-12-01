@@ -63,13 +63,7 @@ def payload():
 
 
 def account_groups():
-    # Keep the role cards in demo order and skip any group with no accounts.
-    notes = {
-        "sender": "Opens on Send. The same person can switch to Receive and sign for incoming goods.",
-        "receiver": "Opens on Receive. The same person can switch to Send and place an order.",
-        "delivery": "Sees only the stops assigned to them, in nearest-first route order.",
-        "admin": "Sees every order, vehicle load, user, and audit line.",
-    }
+    # Keep the groups in role order and skip any with no accounts.
     titles = {
         "sender": "Sender",
         "receiver": "Receiver",
@@ -80,14 +74,14 @@ def account_groups():
     for person in services.demo_people():
         grouped.setdefault(person["role"], []).append(person)
     return [
-        {"role": key, "title": titles[key], "note": notes[key], "people": grouped[key]}
+        {"role": key, "title": titles[key], "people": grouped[key]}
         for key in titles
         if grouped[key]
     ]
 
 
 def login_context(error):
-    # Read the account picker and password hint from the CSV each time the form opens.
+    # Refresh the sample account picker and its autofill values from the CSV.
     return render_template(
         "login.html",
         error=error,

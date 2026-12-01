@@ -8,26 +8,28 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <a class="skip" href="#panel" data-i18n="nav.skip">Skip to content</a>
 <!-- Shared header. The panel below is filled by app.js according to the role. -->
-<header class="topbar">
-  <a class="brand" href="{{ url_for('dashboard_page') }}">
-    <img class="brand-icon" src="{{ url_for('static', filename='metropolitan-icon.png') }}" width="42" height="42" alt="">
-    <span>
-      <strong>Metropolitan Logistics</strong>
-      <small data-i18n="brand.subtitle">Kwai Chung warehouse</small>
-    </span>
-  </a>
-  <div class="who">
-    <!-- Language choice is stored in the browser and applies to every page. -->
-    <select class="lang-select" data-i18n-aria-label="lang.label" aria-label="Language">
-      <option value="en">English</option>
-      <option value="zh-Hant">繁體中文</option>
-      <option value="zh-Hans">简体中文</option>
-    </select>
-    <span>{{ me.name }}</span>
-    <span class="pill" data-role-label="{{ me.role }}">{{ me.role_label }}</span>
-    <form method="post" action="{{ url_for('logout') }}">
-      <button class="ghost" type="submit" data-i18n="nav.logout">Log out</button>
-    </form>
+<header class="topbar-shell">
+  <div class="topbar">
+    <a class="brand" href="{{ url_for('dashboard_page') }}">
+      <img class="brand-icon" src="{{ url_for('static', filename='metropolitan-icon.png') }}" width="42" height="42" alt="">
+      <span>
+        <strong>Metropolitan Logistics</strong>
+        <small data-i18n="brand.subtitle">Kwai Chung warehouse</small>
+      </span>
+    </a>
+    <div class="who">
+      <!-- Language choice is stored in the browser and applies to every page. -->
+      <select class="lang-select" data-i18n-aria-label="lang.label" aria-label="Language">
+        <option value="en">English</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="zh-Hans">简体中文</option>
+      </select>
+      <span>{{ me.name }}</span>
+      <span class="pill" data-role-label="{{ me.role }}">{{ me.role_label }}</span>
+      <form method="post" action="{{ url_for('logout') }}">
+        <button class="ghost" type="submit" data-i18n="nav.logout">Log out</button>
+      </form>
+    </div>
   </div>
 </header>
 <main id="panel" class="wrap"></main>
@@ -35,5 +37,5 @@
 <script>
   window.APP = {{ me | tojson }};
 </script>
-<noscript><p class="wrap" data-i18n="login.noscript">This dashboard needs JavaScript to load orders from the server.</p></noscript>
+<noscript><p class="wrap" data-i18n="login.noscript">Enable JavaScript to view shipments.</p></noscript>
 {% endblock %}

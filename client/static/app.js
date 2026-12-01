@@ -32,8 +32,7 @@ function boot() {
 }
 
 function bindLogin() {
-  // A demo button fills the username and password. The person still presses Log in.
-  // The shared password is also printed beside the form.
+  // A sample account fills the form. The person still presses Log in.
   document.querySelectorAll("[data-username]").forEach((button) => {
     button.addEventListener("click", () => {
       document.querySelector("#username").value = button.dataset.username;
@@ -155,19 +154,16 @@ function renderCustomer() {
   const received = state.orders.filter((order) => order.is_receiver);
   const body = state.tab === "receive" ? renderReceive(received) : renderSend(sent);
   return `
-    <section class="panel-head">
-      <h1>${t("customer.heading")}</h1>
-      ${ruleNote()}
-      <p class="note">${t("customer.note")}</p>
-    </section>
+    <header class="panel-head">
+      <h1 id="shipments-heading">${t("customer.heading")}</h1>
+    </header>
     ${banner()}${attention()}
-    <div class="tabs" role="tablist">
+    <div class="tabs" role="group" aria-labelledby="shipments-heading">
       <button type="button" data-action="tab" data-tab="send" aria-pressed="${state.tab === "send"}">${t("tab.send")} (${sent.length})</button>
       <button type="button" data-action="tab" data-tab="receive" aria-pressed="${state.tab === "receive"}">${t("tab.receive")} (${received.length})</button>
     </div>
     ${body}
     ${detailPanel()}
-    ${footer()}
   `;
 }
 
@@ -177,21 +173,31 @@ function renderSend(orders) {
   const list = customerSort(orders).map(orderCard).join("") || `<p class='note'>${t("empty.send")}</p>`;
   return `
     <div class="split">
-      <form data-form="create" class="card stack">
-        <h2>${t("send.heading")}</h2>
+      <form data-form="create" class="card stack shipment-form" aria-labelledby="shipment-form-title">
+        <header class="shipment-form-heading">
+          <h2 id="shipment-form-title">${t("send.heading")}</h2>
+          <p class="note">${t("form.eligibility")}</p>
+        </header>
         <label>${t("form.goods")}<input name="item_desc" required maxlength="80" placeholder="${t("form.goodsPlaceholder")}"></label>
-        <label>${t("form.weight")}<input id="weight" name="weight_kg" type="number" min="0.1" max="${state.meta.vehicle_max_kg}" step="0.1" required></label>
-        <p id="quote" class="note">${t("form.quotePrompt")}</p>
+        <label>${t("form.weight")}<input id="weight" name="weight_kg" type="number" min="0.1" max="${state.meta.vehicle_max_kg}" step="0.1" aria-describedby="quote" required></label>
+        <p id="quote" class="note" aria-live="polite">${t("form.quotePrompt")}</p>
         <label>${t("form.receiver")}<select name="receiver_username" required>${peopleOptions()}</select></label>
-        <label>${t("form.deliveryDistrict")}<select name="receiver_district">${districtOptions("")}</select></label>
-        <label>${t("form.deliveryAddress")}<input name="receiver_address" maxlength="120" required></label>
-        <label>${t("form.pickupDistrict")}<select name="sender_district">${districtOptions(state.me.district)}</select></label>
-        <label>${t("form.pickupAddress")}<input name="sender_address" maxlength="120" required value="${escapeHtml(state.me.address)}"></label>
+        <div class="form-row">
+          <label>${t("form.deliveryDistrict")}<select name="receiver_district">${districtOptions("")}</select></label>
+          <label>${t("form.deliveryAddress")}<input name="receiver_address" maxlength="120" required></label>
+        </div>
+        <div class="form-row">
+          <label>${t("form.pickupDistrict")}<select name="sender_district">${districtOptions(state.me.district)}</select></label>
+          <label>${t("form.pickupAddress")}<input name="sender_address" maxlength="120" required value="${escapeHtml(state.me.address)}"></label>
+        </div>
         <label>${t("form.preferredTime")}<select name="preferred_time">${timeOptions()}</select></label>
         <label>${t("form.remarks")}<textarea name="remarks" maxlength="240"></textarea></label>
         <button class="primary" type="submit">${t("form.submit")}</button>
       </form>
-      <div class="cards">${list}</div>
+      <section class="shipment-list" aria-labelledby="sent-shipments-title">
+        <h2 id="sent-shipments-title">${t("shipments.sent")}</h2>
+        <div class="cards">${list}</div>
+      </section>
     </div>
   `;
 }
@@ -207,16 +213,13 @@ function renderCourier() {
   // Stop numbers follow distance from Kwai Chung, not the time the order was opened.
   const split = courierDates(state.orders);
   return `
-    <section class="panel-head">
+    <header class="panel-head">
       <h1>${t("courier.heading")}</h1>
-      ${ruleNote()}
-      <p class="note">${t("courier.note")}</p>
-    </section>
+    </header>
     ${banner()}
     ${dateSections(t("courier.activeDays"), split.open)}
     ${dateSections(t("courier.finishedDays"), split.done)}
     ${detailPanel()}
-    ${footer()}
   `;
 }
 
@@ -225,38 +228,47 @@ function renderAdmin() {
   // Replan touches pending pickups only.
   const rows = visibleAdmin(state.orders).map(adminRow).join("");
   return `
-    <section class="panel-head">
+    <header class="panel-head">
       <h1>${t("admin.heading")}</h1>
-      ${ruleNote()}
-    </section>
+    </header>
     ${banner()}
     ${statCards()}
-    <h2>${t("admin.vehicleLoad")}</h2>
-    <div class="loads">${loadBars(state.summary.loads)}</div>
-    <div class="filters">
-      <label>${t("admin.search")}<input id="search" value="${escapeHtml(state.query)}" placeholder="${t("admin.searchPlaceholder")}"></label>
-      <label>${t("admin.status")}<select id="status-filter">${statusFilterOptions()}</select></label>
-      <button type="button" data-action="replan">${t("admin.replan")}</button>
-    </div>
-    ${detailPanel()}
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr><th>${t("table.tracking")}</th><th>${t("table.placed")}</th><th>${t("table.delivery")}</th><th>${t("table.stop")}</th><th>${t("table.to")}</th><th>kg</th><th>${t("table.status")}</th><th>${t("table.driver")}</th><th></th></tr>
-        </thead>
-        <tbody>${rows || `<tr><td colspan='9'>${t("admin.noMatch")}</td></tr>`}</tbody>
-      </table>
-    </div>
-    <h2>${t("admin.people")}</h2>
-    <div class="table-scroll">
-      <table>
-        <thead><tr><th>${t("table.name")}</th><th>${t("table.username")}</th><th>${t("table.role")}</th><th>${t("table.district")}</th><th>${t("table.phone")}</th></tr></thead>
-        <tbody>${state.users.map(userRow).join("")}</tbody>
-      </table>
-    </div>
-    <h2>${t("admin.audit")}</h2>
-    <ol class="events">${state.audit.map(auditItem).join("")}</ol>
-    ${footer()}
+    <section class="dashboard-section" aria-labelledby="vehicle-load-title">
+      <h2 id="vehicle-load-title">${t("admin.vehicleLoad")}</h2>
+      <div class="loads">${loadBars(state.summary.loads)}</div>
+    </section>
+    <section class="dashboard-section" aria-labelledby="admin-shipments-title">
+      <div class="section-toolbar">
+        <h2 id="admin-shipments-title">${t("admin.shipments")}</h2>
+        <div class="filters">
+          <label>${t("admin.search")}<input id="search" value="${escapeHtml(state.query)}" placeholder="${t("admin.searchPlaceholder")}"></label>
+          <label>${t("admin.status")}<select id="status-filter">${statusFilterOptions()}</select></label>
+          <button class="ghost" type="button" data-action="replan">${t("admin.replan")}</button>
+        </div>
+      </div>
+      ${detailPanel()}
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>${t("table.tracking")}</th><th>${t("table.placed")}</th><th>${t("table.delivery")}</th><th>${t("table.stop")}</th><th>${t("table.to")}</th><th>kg</th><th>${t("table.status")}</th><th>${t("table.driver")}</th><th></th></tr>
+          </thead>
+          <tbody>${rows || `<tr><td colspan='9'>${t("admin.noMatch")}</td></tr>`}</tbody>
+        </table>
+      </div>
+    </section>
+    <section class="dashboard-section" aria-labelledby="admin-people-title">
+      <h2 id="admin-people-title">${t("admin.people")}</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>${t("table.name")}</th><th>${t("table.username")}</th><th>${t("table.role")}</th><th>${t("table.district")}</th><th>${t("table.phone")}</th></tr></thead>
+          <tbody>${state.users.map(userRow).join("")}</tbody>
+        </table>
+      </div>
+    </section>
+    <section class="dashboard-section" aria-labelledby="admin-audit-title">
+      <h2 id="admin-audit-title">${t("admin.audit")}</h2>
+      <ol class="events">${state.audit.map(auditItem).join("")}</ol>
+    </section>
   `;
 }
 
@@ -269,15 +281,15 @@ function dateSections(title, groups) {
     const warning = over ? ` ${t("load.overDay")}` : "";
     const cards = group.orders.map(stopCard).join("");
     return `
-      <section>
-        <h2>${formatDate(group.date)}</h2>
+      <section class="route-group">
+        <h3>${formatDate(group.date)}</h3>
         <p class="${over ? "failed" : "note"}">${t("load.onVehicle", { load, max: state.meta.vehicle_max_kg, vehicle: state.meta.vehicle_id })}${warning}</p>
         ${dayMapBlock(group.date)}
         <div class="cards">${cards}</div>
       </section>
     `;
   }).join("");
-  return `<h2>${title}</h2>${body}`;
+  return `<section class="dashboard-section"><h2>${title}</h2>${body}</section>`;
 }
 
 function orderCard(order) {
@@ -286,7 +298,7 @@ function orderCard(order) {
     ? t("card.to", { name: escapeHtml(order.receiver_name), district: escapeHtml(districtName(order.receiver_district)) })
     : t("card.from", { name: escapeHtml(order.sender_name), district: escapeHtml(districtName(order.sender_district)) });
   return `
-    <article class="card">
+    <article class="card shipment-card">
       <div class="card-top"><strong>${escapeHtml(order.tracking_no)}</strong>${badge(order)}</div>
       <p>${escapeHtml(order.item_desc)} · ${kg(order.weight_kg)} · ${hkd(order.freight_hkd)}</p>
       <p>${who}</p>
@@ -472,17 +484,6 @@ function attention() {
   if (!waiting.length) return "";
   const names = waiting.map((order) => escapeHtml(order.tracking_no)).join(", ");
   return `<p class="banner good">${t("attention", { names })}</p>`;
-}
-
-function ruleNote() {
-  // The numbers come from the server so the page cannot drift from the planner.
-  const meta = state.meta;
-  return `<p class="note">${t("ruleNote", { warehouse: escapeHtml(warehouseName(meta.warehouse)), vehicle: escapeHtml(meta.vehicle_id), kg: meta.vehicle_max_kg, days: meta.lag_days })}</p>`;
-}
-
-function footer() {
-  // Reminds the viewer this is a coursework demo, not a live carrier.
-  return `<p class="foot">${t("footer")}</p>`;
 }
 
 function relationText(order) {
@@ -760,6 +761,7 @@ async function onPanelClick(event) {
     state.message = "";
     state.error = "";
     render();
+    document.querySelector('[data-action="tab"][aria-pressed="true"]')?.focus();
     return;
   }
   if (action === "close-detail") {
@@ -956,7 +958,6 @@ function dayMapBlock(date) {
   // The driver's stops for one day, joined in stop order from the warehouse.
   const label = t("map.day");
   return `
-    <h3>${label}</h3>
     <div class="track-map" data-map="day" data-date="${escapeHtml(date)}" role="img" aria-label="${escapeHtml(label)}"></div>
     <ul class="map-legend">
       <li><i class="swatch warehouse"></i>${t("map.warehouse")}</li>

@@ -2,68 +2,55 @@
 {% block title %}Log in · Metropolitan Logistics{% endblock %}
 {% block page %}login{% endblock %}
 {% block body %}
-<!-- Login is one page: the project story on the left, the form and demo accounts on the right. -->
 <main class="login">
-  <section class="hero">
-    <p class="eyebrow" data-i18n="login.eyebrow">COMP 8500SEF · room temperature</p>
-    <div class="hero-brand">
-      <img class="brand-icon" src="{{ url_for('static', filename='metropolitan-icon.png') }}" width="72" height="72" alt="">
-      <h1>Metropolitan Logistics</h1>
-    </div>
-    <p class="lede" data-i18n="login.lede">One warehouse in Kwai Chung, one 200 kg vehicle, and goods that stay at room temperature.</p>
-    <ol class="steps">
-      <li data-i18n="login.step1">Sender places an order after login.</li>
-      <li data-i18n="login.step2">Delivery person picks up the goods and follows the nearest stop first.</li>
-      <li data-i18n="login.step3">Receiver checks the status and signs the proof of delivery.</li>
-    </ol>
-    <svg class="route-art" viewBox="0 0 320 72" aria-hidden="true">
-      <path d="M16 52 C 70 52, 80 16, 140 16 S 220 52, 304 20" fill="none" stroke="currentColor" stroke-width="2"/>
-      <circle cx="16" cy="52" r="6"/>
-      <circle cx="140" cy="16" r="6"/>
-      <circle cx="214" cy="40" r="6"/>
-      <circle cx="304" cy="20" r="6"/>
-    </svg>
-  </section>
-  <section class="login-panel">
-    <!-- The same language select as the dashboard top bar. -->
-    <div class="login-lang">
-      <select class="lang-select" data-i18n-aria-label="lang.label" aria-label="Language">
-        <option value="en">English</option>
-        <option value="zh-Hant">繁體中文</option>
-        <option value="zh-Hans">简体中文</option>
-      </select>
-    </div>
-    <h2 data-i18n="login.heading">Log in</h2>
-    {% if error %}
-    <p class="banner bad" role="alert" data-server-error>{{ error }}</p>
-    {% endif %}
-    <!-- The form posts to Flask. Demo buttons only fill the fields; they do not submit. -->
-    <form id="login-form" method="post" action="{{ url_for('login_submit') }}" class="stack">
-      <label><span data-i18n="login.username">Username</span>
-        <input id="username" name="username" autocomplete="username" required>
-      </label>
-      <label><span data-i18n="login.password">Password</span>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
-      </label>
-      <button class="primary" type="submit" data-i18n="login.submit">Log in</button>
-    </form>
-    {% if password_hint %}
-    <p class="hint"><span data-i18n="login.hint">Demo password for every account:</span> <strong>{{ password_hint }}</strong></p>
-    {% endif %}
-    {% for group in groups %}
-    <section class="role-group">
-      <h3 data-role-title="{{ group.role }}">{{ group.title }}</h3>
-      <p data-role-note="{{ group.role }}">{{ group.note }}</p>
-      <div class="people">
-        {% for person in group.people %}
-        <button type="button" class="person" data-username="{{ person.username }}" data-password="{{ password_hint }}">
-          <strong>{{ person.name }}</strong>
-          <span><span data-role-label="{{ person.role }}">{{ person.role_label }}</span> · {{ person.username }}</span>
-        </button>
-        {% endfor %}
+  <div class="login-card">
+    <div class="login-identity">
+      <img class="brand-icon" src="{{ url_for('static', filename='metropolitan-icon.png') }}" width="76" height="76" alt="">
+      <div>
+        <h1>Metropolitan Logistics</h1>
+        <p data-i18n="login.purpose">Manage shipments and track deliveries.</p>
       </div>
+    </div>
+    <section class="login-panel" aria-labelledby="login-title">
+      <div class="login-panel-head">
+        <h2 id="login-title" data-i18n="login.heading">Log in</h2>
+        <select class="lang-select" data-i18n-aria-label="lang.label" aria-label="Language">
+          <option value="en">English</option>
+          <option value="zh-Hant">繁體中文</option>
+          <option value="zh-Hans">简体中文</option>
+        </select>
+      </div>
+      {% if error %}
+      <p class="banner bad" role="alert" data-server-error>{{ error }}</p>
+      {% endif %}
+      <form id="login-form" method="post" action="{{ url_for('login_submit') }}" class="stack">
+        <label><span data-i18n="login.username">Username</span>
+          <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <label><span data-i18n="login.password">Password</span>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="primary" type="submit" data-i18n="login.submit">Log in</button>
+      </form>
+      {% if groups %}
+      <details class="login-samples">
+        <summary data-i18n="login.sampleAccounts">Sample accounts</summary>
+        {% for group in groups %}
+        <section class="role-group">
+          <h3 data-role-title="{{ group.role }}">{{ group.title }}</h3>
+          <div class="people">
+            {% for person in group.people %}
+            <button type="button" class="person" data-username="{{ person.username }}" data-password="{{ password_hint }}">
+              <strong>{{ person.name }}</strong>
+              <span>{{ person.username }}</span>
+            </button>
+            {% endfor %}
+          </div>
+        </section>
+        {% endfor %}
+      </details>
+      {% endif %}
     </section>
-    {% endfor %}
-  </section>
+  </div>
 </main>
 {% endblock %}

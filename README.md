@@ -2,18 +2,12 @@
 
 A classroom demo for COMP 8500SEF. It is a small website for room-temperature parcels: one warehouse in Kwai Chung and one vehicle that holds 200 kg.
 
-The screens follow the project proposal and the user roles agreed on 2 Oct 2026.
-
 - **Sender** places an order and checks status.
 - **Receiver** checks status and signs the proof of delivery.
-- **Delivery person (送貨員)** sees assigned pickups and drop-offs, nearest stop first.
+- **Delivery person** sees assigned pickups and drop-offs, nearest stop first.
 - **Admin** sees every order, the vehicle load, the accounts, and the audit trail.
 
 A sender login and a receiver login use the **same dashboard**. Each can switch between Send and Receive. The role only chooses which tab opens first. Someone who usually sends can still sign for a parcel addressed to them.
-
-## Team learning guides
-
-Start with [the four-area team guide](TEAM_GUIDE.md) for Login, Order Placement, Package Sorting, and Status Tracking. Each area has its own code reading guide and walkthrough. For collaboration, use the [simple Git guide for Mac and Windows](GIT_GUIDE.md).
 
 ## Run it
 
@@ -177,7 +171,3 @@ All `/api/` routes need a login cookie. A hidden parcel is reported as not found
 | GET | `/api/summary` | admin | Counts and kilograms per day. |
 | GET | `/api/users` | admin | Accounts without passwords. |
 | GET | `/api/audit` | admin | Newest staff actions. |
-
-## Out of scope
-
-Email, map navigation, GPS, QR codes, online payment, parcel size, more than one vehicle, and more than one warehouse. Those were left for later in the proposal and the 2 Oct meeting.
